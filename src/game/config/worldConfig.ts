@@ -1,4 +1,4 @@
-/** Day 3 test arena dimensions and tunable movement values, in world pixels. */
+/** Day 4 street dimensions and tunable movement values, in world pixels. */
 export const WORLD_CONFIG = {
   width: 1280,
   height: 720,

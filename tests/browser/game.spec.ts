@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
-import type {} from './fixture';
+import type { PlayerSnapshot } from './fixture';
+import { STREET_LAYOUT, STREET_OBSTACLES } from '../../src/game/config/streetLayout';
 
 function collectErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -70,6 +71,10 @@ test('native scenes, Start and Return work with pointer and keyboard; StrictMode
   await page.keyboard.press('Escape');
   await expect.poll(async () => (await read()).activeScenes).toEqual(['MenuScene']);
   expect((await read()).created).toBe(1);
+  // Exercise teardown with active collision bodies and a baked street.
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await read()).activeScenes).toEqual(['WorldScene']);
+  expect((await playerSnapshot(page)).solids).toHaveLength(STREET_OBSTACLES.length);
 
   await page.getByRole('button', { name: 'Unmount game', exact: true }).click();
   await expect.poll(async () => (await read()).runningLoops).toBe(0);
@@ -254,31 +259,21 @@ test('camera tracks player and clamps with Arcade body at all world edges; retur
     return Math.abs(p.x - p.camera.x - p.camera.width / 2);
   }).toBeLessThan(2);
 
-  // Sprint with real keyboard input to the top-left and bottom-right corners;
-  // the boundary body and camera bounds must constrain all four sides.
-  await withKeys(page, ['w', 'a', 'Shift'], async () => {
-    await expect.poll(async () => {
-      const p = await playerSnapshot(page);
-      return Math.max(p.body.left, p.body.top);
-    }, { timeout: 15_000 }).toBeLessThan(0.05);
-    const p = await playerSnapshot(page);
-    expect(p.body.left).toBeGreaterThanOrEqual(-0.001);
-    expect(p.body.top).toBeGreaterThanOrEqual(-0.001);
-  });
-  await velocity(page, 0, 0);
+  // Explore the center lane and accessible perimeter, not through buildings.
+  await travelUntil(page, ['a', 'Shift'], p => p.body.left < 0.05, 12_000);
+  await travelUntil(page, ['w', 'Shift'], p => p.body.top < 0.05, 8_000);
+  const topLeft = await playerSnapshot(page);
+  expect(topLeft.body.left).toBeCloseTo(0, 3);
+  expect(topLeft.body.top).toBeCloseTo(0, 3);
   await expect.poll(async () => {
     const p = await playerSnapshot(page);
     return Math.max(Math.abs(p.camera.x), Math.abs(p.camera.y));
   }).toBeLessThan(0.05);
-  await withKeys(page, ['s', 'd', 'Shift'], async () => {
-    await expect.poll(async () => {
-      const p = await playerSnapshot(page);
-      return Math.max(p.world.width - p.body.right, p.world.height - p.body.bottom);
-    }, { timeout: 22_000 }).toBeLessThan(0.05);
-    const p = await playerSnapshot(page);
-    expect(p.body.right).toBeLessThanOrEqual(p.world.width + 0.001);
-    expect(p.body.bottom).toBeLessThanOrEqual(p.world.height + 0.001);
-  });
+  await travelUntil(page, ['d', 'Shift'], p => p.world.width - p.body.right < 0.05, 15_000);
+  await travelUntil(page, ['s', 'Shift'], p => p.world.height - p.body.bottom < 0.05, 10_000);
+  const bottomRight = await playerSnapshot(page);
+  expect(bottomRight.body.right).toBeCloseTo(bottomRight.world.width, 3);
+  expect(bottomRight.body.bottom).toBeCloseTo(bottomRight.world.height, 3);
   await velocity(page, 0, 0);
   await expect.poll(async () => {
     const p = await playerSnapshot(page);
@@ -294,7 +289,119 @@ test('camera tracks player and clamps with Arcade body at all world edges; retur
   expect(reset.y).toBeCloseTo(360, 3);
   expect(reset.vx).toBe(0);
   expect(reset.vy).toBe(0);
+  expect(reset.solids).toEqual(spawn.solids);
+  expect(reset.dynamicCount).toBe(1);
   expect((await page.evaluate(() => window.lifecycleSnapshot())).created).toBe(1);
   await expect(page.locator('canvas')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
+async function travelUntil(
+  page: Page, keys: string[], reached: (p: PlayerSnapshot) => boolean, timeout = 6_000,
+): Promise<PlayerSnapshot> {
+  await withKeys(page, keys, async () => {
+    await expect.poll(async () => reached(await playerSnapshot(page)), {
+      timeout, intervals: [20, 50, 100],
+    }).toBe(true);
+  });
+  await velocity(page, 0, 0);
+  return playerSnapshot(page);
+}
+
+test('street footprint matches actual static bodies; spawn and connected road and sidewalks are clear', async ({ page }) => {
+  const errors = await enterWorld(page);
+  const spawn = await playerSnapshot(page);
+  const expected = STREET_OBSTACLES.map(({ id, x, y, width, height }) => ({
+    id, left: x, right: x + width, top: y, bottom: y + height,
+  })).sort((a, b) => a.id.localeCompare(b.id));
+  expect(spawn.solids).toEqual(expected);
+  expect(spawn.dynamicCount).toBe(1);
+  for (const solid of spawn.solids) {
+    expect(solid.left >= 0 && solid.top >= 0 &&
+      solid.right <= spawn.world.width && solid.bottom <= spawn.world.height).toBe(true);
+    expect(spawn.body.right <= solid.left || spawn.body.left >= solid.right ||
+      spawn.body.bottom <= solid.top || spawn.body.top >= solid.bottom).toBe(true);
+  }
+
+  // Travel along the main lane, then use the central alley to reach both sidewalks.
+  const east = await travelUntil(page, ['d', 'Shift'], p => p.x > 740);
+  expect(east.y).toBeCloseTo(spawn.y, 3);
+  expect(east.camera.x).toBeGreaterThan(spawn.camera.x + 25);
+  await travelUntil(page, ['a'], p => p.x < 705);
+  const north = await travelUntil(page, ['w'], p => p.y < 274);
+  expect(north.body.top).toBeGreaterThanOrEqual(STREET_LAYOUT.sidewalks[0].y);
+  expect(north.body.bottom).toBeLessThanOrEqual(STREET_LAYOUT.road.y);
+  const northWalk = await travelUntil(page, ['a'], p => p.x < 628);
+  expect(northWalk.y).toBeCloseTo(north.y, 3);
+  const south = await travelUntil(page, ['s', 'Shift'], p => p.y > 447);
+  expect(south.body.top).toBeGreaterThanOrEqual(STREET_LAYOUT.sidewalks[1].y);
+  expect(south.body.bottom).toBeLessThanOrEqual(STREET_LAYOUT.sidewalks[1].y + STREET_LAYOUT.sidewalks[1].height);
+  const southWalk = await travelUntil(page, ['d'], p => p.x > 690);
+  expect(southWalk.y).toBeCloseTo(south.y, 3);
+  expect(errors).toEqual([]);
+});
+
+test('buildings block sprinting and the player can slide along the facade into an alley', async ({ page }) => {
+  const errors = await enterWorld(page);
+  const building = STREET_LAYOUT.buildings.find(b => b.id === 'north-residence')!;
+  const facade = building.y + building.height;
+  await withKeys(page, ['w', 'Shift'], async () => {
+    await expect.poll(async () => (await playerSnapshot(page)).body.top).toBeCloseTo(facade, 2);
+    const stopped = await waitForSteps(page, 30);
+    expect(stopped.body.top).toBeCloseTo(facade, 3);
+    expect(stopped.vy).toBeCloseTo(0, 3);
+  });
+  await velocity(page, 0, 0);
+  await travelUntil(page, ['w', 'a', 'Shift'], p => p.body.right < building.x - 4);
+  const alley = await travelUntil(page, ['w'], p => p.body.bottom < facade - 15);
+  expect(alley.body.right).toBeLessThan(building.x);
+  expect(alley.body.left).toBeGreaterThan(514);
+  expect(errors).toEqual([]);
+});
+
+test('abandoned vehicle and solid debris stop actual player movement and can be navigated around', async ({ page }) => {
+  const errors = await enterWorld(page);
+  const car = STREET_LAYOUT.props.find(p => p.id === 'west-car')!;
+  await travelUntil(page, ['a', 'Shift'], p => p.x < 434);
+  await withKeys(page, ['w', 'Shift'], async () => {
+    await expect.poll(async () => (await playerSnapshot(page)).body.top).toBeCloseTo(car.y + car.height, 2);
+    const stopped = await waitForSteps(page, 24);
+    expect(stopped.body.top).toBeCloseTo(car.y + car.height, 3);
+    expect(stopped.vy).toBeCloseTo(0, 3);
+  });
+  await travelUntil(page, ['d'], p => p.body.left > car.x + car.width + 3);
+  const aroundCar = await travelUntil(page, ['w'], p => p.body.bottom < car.y + car.height - 2);
+  expect(aroundCar.body.left).toBeGreaterThan(car.x + car.width);
+  // Cross the lane to the rubble's approach.
+  const rubble = STREET_LAYOUT.props.find(p => p.id === 'south-rubble')!;
+  await travelUntil(page, ['s'], p => p.y > 355);
+  await travelUntil(page, ['d'], p => p.x > 537);
+  await withKeys(page, ['s', 'Shift'], async () => {
+    await expect.poll(async () => (await playerSnapshot(page)).body.bottom).toBeCloseTo(rubble.y, 2);
+    const stopped = await waitForSteps(page, 24);
+    expect(stopped.body.bottom).toBeCloseTo(rubble.y, 3);
+    expect(stopped.vy).toBeCloseTo(0, 3);
+  });
+  // Clear both the rubble and the adjacent diner's footprint before heading
+  // farther south; merely clearing the rubble can still hit the facade.
+  const diner = STREET_LAYOUT.buildings.find(b => b.id === 'diner')!;
+  await travelUntil(page, ['d'], p => p.body.left > diner.x + diner.width + 4);
+  const aroundRubble = await travelUntil(page, ['s'], p => p.body.top > rubble.y + rubble.height);
+  expect(aroundRubble.body.left).toBeGreaterThan(rubble.x + rubble.width);
+  expect(errors).toEqual([]);
+});
+
+test('streetlight bases are solid but the adjoining sidewalk remains navigable', async ({ page }) => {
+  const errors = await enterWorld(page);
+  const lamp = STREET_LAYOUT.props.find(p => p.id === 'north-lamp-2')!;
+  await travelUntil(page, ['d'], p => p.x > lamp.x - 5);
+  await withKeys(page, ['w', 'Shift'], async () => {
+    await expect.poll(async () => (await playerSnapshot(page)).body.top).toBeCloseTo(lamp.y + lamp.height, 2);
+    const stopped = await waitForSteps(page, 24);
+    expect(stopped.body.top).toBeCloseTo(lamp.y + lamp.height, 3);
+    expect(stopped.vy).toBeCloseTo(0, 3);
+  });
+  const bypass = await travelUntil(page, ['d'], p => p.body.left > lamp.x + lamp.width + 2);
+  expect(bypass.body.top).toBeCloseTo(lamp.y + lamp.height, 3);
   expect(errors).toEqual([]);
 });

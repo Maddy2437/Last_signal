@@ -3,7 +3,8 @@ import { WORLD_CONFIG } from '@/game/config/worldConfig';
 import { SCENE_KEYS } from '@/game/config/sceneKeys';
 import { Player } from '@/game/entities/Player';
 import { KeyboardMovementInput } from '@/game/input/KeyboardMovementInput';
-import { createDevelopmentGround } from '@/game/world/createDevelopmentGround';
+import { createStreetEnvironment } from '@/game/world/createStreetEnvironment';
+import { createStreetCollisions } from '@/game/world/createStreetCollisions';
 import { createSceneButton } from '@/game/scenes/sceneButton';
 
 export class WorldScene extends Phaser.Scene {
@@ -17,9 +18,10 @@ export class WorldScene extends Phaser.Scene {
     if (!keyboard) throw new Error('WorldScene requires the keyboard input plugin.');
 
     this.physics.world.setBounds(0, 0, width, height);
-    createDevelopmentGround(this);
+    createStreetEnvironment(this);
 
     const player = new Player(this, spawn.x, spawn.y, new KeyboardMovementInput(keyboard));
+    createStreetCollisions(this, player);
     const camera = this.cameras.main;
     camera.setBounds(0, 0, width, height);
     camera.centerOn(spawn.x, spawn.y);
@@ -41,10 +43,10 @@ export class WorldScene extends Phaser.Scene {
     };
     keyboard.on('keydown-ESC', back);
 
-    // A small camera-fixed control strip for the development arena.
+    // A small camera-fixed control strip for the street blockout.
     this.add.rectangle(0, 0, 640, 38, 0x101513, 0.95)
       .setOrigin(0).setScrollFactor(0).setDepth(10);
-    this.add.text(12, 7, 'MOVEMENT TEST', {
+    this.add.text(12, 7, 'ABANDONED STREET', {
       color: '#c0d2ba', fontFamily: 'monospace', fontSize: '10px', fontStyle: 'bold',
     }).setScrollFactor(0).setDepth(11);
     this.add.text(12, 20, 'WASD / ARROWS   MOVE     SHIFT   SPRINT', {

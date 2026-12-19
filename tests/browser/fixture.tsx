@@ -95,6 +95,8 @@ export type PlayerSnapshot = {
   body: { left: number; right: number; top: number; bottom: number; width: number; height: number };
   camera: { x: number; y: number; width: number; height: number };
   world: { width: number; height: number };
+  solids: { id: string; left: number; right: number; top: number; bottom: number }[];
+  dynamicCount: number;
 };
 
 function activeWorld() {
@@ -119,6 +121,11 @@ function readPlayer(): PlayerSnapshot | null {
     body: { left: body.left, right: body.right, top: body.top, bottom: body.bottom, width: body.width, height: body.height },
     camera: { x: camera.scrollX, y: camera.scrollY, width: camera.width, height: camera.height },
     world: { width: world.width, height: world.height },
+    solids: scene.physics.world.staticBodies.entries.map(body => ({
+      id: body.gameObject?.name ?? '',
+      left: body.left, right: body.right, top: body.top, bottom: body.bottom,
+    })).sort((a, b) => a.id.localeCompare(b.id)),
+    dynamicCount: scene.physics.world.bodies.size,
   };
 }
 

@@ -115,3 +115,35 @@ The browser runner used Chromium 158.0.8127.0 with the existing temporary execut
 ### Pending (future days)
 
 Original cinematic pixel art and animation, tilemap/environment construction, gameplay collisions beyond world bounds, enemies, combat, survival attributes, item collection/inventory, radio, day/night, save/load, deployment. Day 4 not started.
+
+## Day 4 — Environment blockout and collision system (2026-12-19)
+
+### Scope and implementation
+
+- Inspected clean `main` at Day 3 commit `2df7717140c71ee24f23dab7855c7ba30d734b96` and verified its matching remote. Preserved React–Phaser lifecycle, Phaser 3.90.0 patch, Player, input and camera configuration.
+- Replaced the old grid with a coherent 1280×720 abandoned street: 144px-wide east–west asphalt road, two 56px-wide sidewalks, connected alleys and perimeter routes. The center-lane spawn (640, 360) remains unchanged, as does the 640×360 logical viewport. Eight building footprints face the street; two cars, one van, three rubble piles and eight lamps occupy designated footprints. Curbs, faded paint, cracks, boarded storefronts, roof fixtures, weeds and small litter provide temporary visual context.
+- `streetLayout.ts` is the shared typed layout for rendering and physics. `createStreetEnvironment.ts` generates one reusable 1280×720 texture per game plus four native storefront text labels. `createStreetCollisions.ts` adds 22 static Arcade zones in one group and one player–group collider per world lifetime. Native fixed-step 60 Hz Arcade separation and existing world bounds handle collisions; the 24×24 player body, walk/sprint speeds (112/176 px/s) and camera interpolation (0.16) remain unchanged.
+- Only designated obstacle rectangles are solid; small weeds, litter, shadows and projected lamp poles are decorative. Buildings have no enterable interiors. No external art or new dependencies: original Phaser-native visuals are replaceable and avoid per-frame ground drawing. Scene/physics lifecycle owns objects and colliders.
+- Extended the browser fixture with read-only native Arcade static body extent telemetry. Tests use real keyboard input, actual positions and sustained contact, rather than only checking that objects exist. The existing world-edge regression now reaches all four edges along walkable routes. Added an active-WorldScene teardown regression.
+- The expanded suite initially exposed a flaky navigation assertion: clearing the south rubble alone could leave the player's body overlapping the adjacent diner footprint. Adjusted the test's route to clear both obstacles; no physics or map change was needed.
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| TypeScript / ESLint | Passed; zero errors or lint warnings |
+| Playwright Chromium suite | All 9 tests passed (56.1 s) on Chromium 158.0.8127.0 |
+| Static geometry and spawn | All 22 native static body bounds match the shared footprints, inside world bounds; spawn clear; one dynamic body |
+| Collision behavior | Sustained sprint against a building, a vehicle, rubble and lamp base stops at the actual body edge; diagonal slide into an alley and vehicle/rubble/lamp bypasses succeed |
+| Exploration | Actual keyboard movement along center road and both sidewalks; all four body/world boundaries and bounded camera verified along the perimeter |
+| Player regression | All eight directions, aliases, normalized walk/sprint, opposing input, immediate stops, 30/60 Hz displacement |
+| Scene and lifecycle regression | Boot/Preload/Menu/World, pointer and keyboard transitions, same spawn and body set after restart, three games created/destroyed, maximum one running instance, listener counts restored including active-world teardown |
+| Production build | Passed; 47 modules transformed; 4.73 s; JS 1447.40 KB / 407.93 KB gzip |
+| Production preview browser | HTTP 200, one 640×360 canvas, actual keyboard travel, sustained vehicle contact stable, Escape and Enter restore the original rendered menu/world, zero console/page errors, zero failed resource requests |
+| Manual visual review | Inspected four production screenshots: street spawn, vehicle contact, building facade and traversed alley; checked muted palette, readable player/obstacles, clear walkable routes and no visible debug geometry |
+
+The existing Phaser bundle-size warning and npm proxy/NO_COLOR environment notices remain non-blocking. No actual production deployment was initiated; the compiled build was served locally. Browser testing used the available headless Chromium executable. No new packages or external assets were installed.
+
+### Limitations and future scope
+
+The environment remains a fixed-size, top-down rectangular blockout. Vehicle corners and rubble footprints are conservative, not exact irregular silhouettes. Final tilemaps, art, animation, interior spaces, dynamic obstacles and advanced collision shapes are out of scope. No interactable objects, enemies, combat, survival attributes, inventory, radio, lighting simulation, weather, save/load or additional locations were implemented. No Day 5 work started.
