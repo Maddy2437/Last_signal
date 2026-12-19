@@ -226,3 +226,31 @@ Corrected Day 6 acceptance:
 - [x] Full regression suite and production build pass.
 
 No Day 7 work started.
+
+## Day 7 — The Wanderer enemy AI and perception (2026-12-19)
+
+### Implementation
+
+- Inspected clean `main` at the verified Day 6 follow-up commit `719f8edaea39291dde9fec1fad1b3b841420f35e` and fetched the matching remote. Preserved all previous movement, collision, interaction, survival, consumption and scene ownership. One new 22×22 dynamic Wanderer body starts at (940, 350), with a four-waypoint east-street patrol; the same 22 static obstacles are shared by both dynamic actors.
+- Added independent, typed `EnemyAISystem`, `EnemyPerceptionSystem`, `PlayerNoiseSystem` and `ObstacleGeometry`. IDLE pauses, PATROL travels between predefined points, INVESTIGATE targets recent sound, CHASE follows a visually confirmed target, SEARCH visits the last sighting and scans before returning to patrol. A newer sound can replace a blocked investigation, but only visual contact initiates CHASE. All decisions use elapsed simulation time and detached observation data.
+- Centralized speeds (42 patrol, 70 investigation, 124 chase, 58 search px/s), 850 ms patrol pause and sight-loss grace, 1,500/2,200 ms investigation/search dwell, 185 px sight radius and 110° full field of view. Shared inclusive segment/rectangle tests block sight through the solid street footprints. Walking and sprinting produce short-lived radial footstep events (62/160 px, 350/200 ms intervals, 850 ms expiry) from actual movement in POST_UPDATE, not key state alone. Hearing deliberately does not simulate sound occlusion or play audio.
+- Native Arcade bodies enforce obstacles and world bounds. The Wanderer uses normalized px/s velocity, direct clearance checks, at most two local corners of the first blocking rectangle, progress-making intermediate detours for successive blockers, a short contact recovery, and fallback/skip if a target is unreachable. A 450 ms lack-of-progress watchdog and 300 ms route retry prevent indefinite pushing into a known obstacle. No global pathfinding or teleporting. It stops near a visible player (27 px) but does not attack, damage or block the player.
+- Created the original procedural muted rust-coat placeholder, with subtle state-dependent tint. Optional cone, sight line and state text are configured off in production. WorldScene owns the enemy and noise lifetime, stops both actors on run end and resets one enemy on restart. No new dependencies, asset downloads, global state, game instances or extra update listeners beyond the existing scene coordination.
+- Added 10 engine-independent and six actual-browser tests. Updated two previous dynamic-body-count assertions from one to two, retaining all previous movement and lifecycle assertions. A test measuring frame-window displacement initially saw one extra native fixed step due to Arcade's fractional accumulator; it now compares displacement per actual native physics step, including the one-step boundary tolerance. Controlled actor placement and direct physics probe are explicitly test-fixture-only.
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| TypeScript / ESLint | Passed; zero errors or lint warnings |
+| Full Playwright Chromium suite | 43/43 passed in 1.6 min: 27 previous cases, 10 new engine-independent cases and 6 new browser cases |
+| AI states and perception | All specified transitions tested; patrol pause/resume, inclusive sight radius and FOV, behind/out-of-range rejection, obstacle occlusion, one-shot sound event expiry, stronger sprint noise, sound-only investigation, remembered position and search/reacquisition |
+| Movement/physics | All patrol legs clear; actual 30/60 Hz fixed-step movement agrees; real keyboard approach produces confirmed chase; car blocks sight, hidden player is not tracked, sound-only detour passes car; forced native body motion stops at car and bounds and resumes movement after contact |
+| Lifecycle | One enemy with one existing game, two dynamic bodies and 22 static bodies. Run-end freezes velocity, position and AI snapshot. Restart/menu re-entry recreate one fresh enemy; existing StrictMode lifecycle and Day 1–6 tests pass |
+| Production build | Passed, 62 modules, 4.93 s; JS 1471.83 kB / 415.97 kB gzip |
+| Compiled production preview | HTTP 200; actual keyboard sprint encounter, menu and new run; one 640×360 canvas; zero console/page errors and zero failed requests |
+| Browser state captures | Real rendered Chase (visible), Search (hidden behind east car, held last known), Investigation (audible=true, visible=false, bypass waypoint) observed in test fixture; all sessions had zero errors/failed requests. Production encounter independently captured with real player keyboard input. Visual review confirmed readable existing HUD and distinguishable original enemy silhouette. |
+
+### Limitations
+
+The enemy is a provisional single actor, not a combat opponent. It does not attack, deal damage or impede the player body; it can stop near the player. Hearing is one recent event with radial distance, without wall attenuation. Sight is geometric, not tied to lighting. Local corner recovery handles simple and successive blockers but is not complete global pathfinding; narrow or complex unreachable cases are deliberately abandoned. No attacks, weapons, combat, final artwork, additional enemy types, day/night, radio, shelter or save/load implemented. The existing Vite/Phaser size warning remains non-blocking; the production build was served locally, not deployed. No Day 8 work started.

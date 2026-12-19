@@ -291,7 +291,7 @@ test('camera tracks player and clamps with Arcade body at all world edges; retur
   expect(reset.vx).toBe(0);
   expect(reset.vy).toBe(0);
   expect(reset.solids).toEqual(spawn.solids);
-  expect(reset.dynamicCount).toBe(1);
+  expect(reset.dynamicCount).toBe(2);
   expect((await page.evaluate(() => window.lifecycleSnapshot())).created).toBe(1);
   await expect(page.locator('canvas')).toHaveCount(1);
   expect(errors).toEqual([]);
@@ -316,7 +316,7 @@ test('street footprint matches actual static bodies; spawn and connected road an
     id, left: x, right: x + width, top: y, bottom: y + height,
   })).sort((a, b) => a.id.localeCompare(b.id));
   expect(spawn.solids).toEqual(expected);
-  expect(spawn.dynamicCount).toBe(1);
+  expect(spawn.dynamicCount).toBe(2);
   for (const solid of spawn.solids) {
     expect(solid.left >= 0 && solid.top >= 0 &&
       solid.right <= spawn.world.width && solid.bottom <= spawn.world.height).toBe(true);

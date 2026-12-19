@@ -2,6 +2,9 @@ import * as Phaser from 'phaser';
 import { WORLD_CONFIG } from '@/game/config/worldConfig';
 import { SCENE_KEYS } from '@/game/config/sceneKeys';
 import { Player } from '@/game/entities/Player';
+import { Wanderer, type WandererSnapshot } from '@/game/entities/Wanderer';
+import { PlayerNoiseSystem, type MovementMode } from '@/game/systems/PlayerNoiseSystem';
+import { ObstacleGeometry } from '@/game/world/ObstacleGeometry';
 import { KeyboardMovementInput } from '@/game/input/KeyboardMovementInput';
 import { createStreetEnvironment } from '@/game/world/createStreetEnvironment';
 import { createStreetCollisions } from '@/game/world/createStreetCollisions';
@@ -20,6 +23,7 @@ import type { SurvivalState } from '@/game/config/survivalConfig';
 export class WorldScene extends Phaser.Scene {
   private inventory?: InventorySystem;
   private survival?: SurvivalSystem;
+  private wanderer?: Wanderer;
 
   /** Read-only game-state boundary for future inventory consumers. */
   getInventorySnapshot(): InventorySnapshot | undefined {
@@ -28,6 +32,10 @@ export class WorldScene extends Phaser.Scene {
 
   getSurvivalSnapshot(): SurvivalState | undefined {
     return this.survival?.snapshot();
+  }
+
+  getWandererSnapshot(): WandererSnapshot | undefined {
+    return this.wanderer?.snapshot();
   }
 
   constructor() {
@@ -43,7 +51,14 @@ export class WorldScene extends Phaser.Scene {
     createStreetEnvironment(this);
 
     const player = new Player(this, spawn.x, spawn.y, new KeyboardMovementInput(keyboard));
-    createStreetCollisions(this, player);
+    const geometry = new ObstacleGeometry(STREET_OBSTACLES, width, height);
+    const wanderer = new Wanderer(this, geometry);
+    this.wanderer = wanderer;
+    createStreetCollisions(this, player, wanderer);
+    const noise = new PlayerNoiseSystem();
+    let simulationTime = 0;
+    let movementMode: MovementMode = 'still';
+    let beforeMovement = { x: player.body.center.x, y: player.body.center.y };
 
     let leaving = false;
     const inventory = new InventorySystem(INVENTORY_CAPACITY);
@@ -51,12 +66,7 @@ export class WorldScene extends Phaser.Scene {
     const survival = new SurvivalSystem();
     this.survival = survival;
     // Reject pickups behind solid footprints even if their centers are in range.
-    const blockers = STREET_OBSTACLES.map(o => new Phaser.Geom.Rectangle(o.x, o.y, o.width, o.height));
-    const sightLine = new Phaser.Geom.Line();
-    const interactions = new InteractionSystem(INTERACTION_RADIUS, (from, to) => {
-      sightLine.setTo(from.x, from.y, to.x, to.y);
-      return !blockers.some(rect => Phaser.Geom.Intersects.LineToRectangle(sightLine, rect));
-    });
+    const interactions = new InteractionSystem(INTERACTION_RADIUS, (from, to) => geometry.clear(from, to));
     for (const placement of STREET_PICKUPS) {
       interactions.register(new ItemPickup(this, placement, inventory));
     }
@@ -92,7 +102,9 @@ export class WorldScene extends Phaser.Scene {
     });
     const updateInteractions = (): void => {
       if (leaving || !survival.alive) return;
-      hud.updateTarget(interactions.nearest(player.body.center));
+      const position = player.body.center;
+      noise.observe(simulationTime, position, movementMode, Math.hypot(position.x-beforeMovement.x, position.y-beforeMovement.y));
+      hud.updateTarget(interactions.nearest(position));
       hud.updateFeedback(this.time.now);
     };
     this.events.on(Phaser.Scenes.Events.POST_UPDATE, updateInteractions);
@@ -108,6 +120,7 @@ export class WorldScene extends Phaser.Scene {
       if (leaving) return;
       leaving = true;
       player.setVelocity(0, 0);
+      wanderer.stopMovement();
       this.scene.start(SCENE_KEYS.menu);
     };
     keyboard.on('keydown-ESC', back);
@@ -130,13 +143,17 @@ export class WorldScene extends Phaser.Scene {
       survivalHud.update(survival);
       if (!survival.alive) {
         player.setVelocity(0, 0);
+        wanderer.stopMovement();
         this.physics.world.pause();
         camera.stopFollow();
         hud.updateTarget(undefined);
         hud.clearFeedback();
         survivalHud.showGameOver(restart, back);
       } else {
-        player.updateMovement();
+        simulationTime += delta;
+        beforeMovement = { x: player.body.center.x, y: player.body.center.y };
+        movementMode = player.updateMovement();
+        wanderer.updateBehaviour(delta, beforeMovement, noise.recent(simulationTime), simulationTime);
       }
     };
     this.events.on(Phaser.Scenes.Events.PRE_UPDATE, updatePlayer);
@@ -163,6 +180,7 @@ export class WorldScene extends Phaser.Scene {
       interactions.clear();
       this.inventory = undefined;
       this.survival = undefined;
+      this.wanderer = undefined;
       keyboard.off('keydown-ESC', back);
       this.events.off(Phaser.Scenes.Events.SHUTDOWN, detach);
       this.events.off(Phaser.Scenes.Events.DESTROY, detach);

@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import { WORLD_CONFIG } from '@/game/config/worldConfig';
 import type { MovementInput } from '@/game/input/MovementInput';
+import type { MovementMode } from '@/game/systems/PlayerNoiseSystem';
 
 const PLAYER_TEXTURE = 'day3-player-placeholder';
 
@@ -46,18 +47,19 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   }
 
   /** Run before the Arcade world step, not after physics integration. */
-  updateMovement(): void {
+  updateMovement(): MovementMode {
     const { x, y, sprint } = this.movement.read();
     const length = Math.hypot(x, y);
 
     if (length === 0) {
       this.setVelocity(0, 0);
-      return;
+      return 'still';
     }
 
     const speed = sprint ? WORLD_CONFIG.player.sprintSpeed : WORLD_CONFIG.player.walkSpeed;
     this.setVelocity(x / length * speed, y / length * speed);
     // Base texture faces up. Maintain the last direction when idle.
     this.setRotation(Math.atan2(y, x) + Math.PI / 2);
+    return sprint ? 'sprint' : 'walk';
   }
 }

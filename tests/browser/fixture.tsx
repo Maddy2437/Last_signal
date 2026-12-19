@@ -7,6 +7,8 @@ import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { GameCanvas } from '@/components/GameCanvas';
 import { Player } from '@/game/entities/Player';
+import { Wanderer, type WandererSnapshot } from '@/game/entities/Wanderer';
+import type { Point } from '@/game/config/enemyConfig';
 import { SCENE_KEYS } from '@/game/config/sceneKeys';
 import { WorldScene } from '@/game/scenes/WorldScene';
 import { ITEM_IDS } from '@/game/config/itemConfig';
@@ -194,12 +196,31 @@ function readSurvival(): SurvivalBrowserSnapshot | null {
   };
 }
 
+export interface EnemyBrowserSnapshot extends WandererSnapshot {
+  readonly count: number;
+  readonly body: { left: number; right: number; top: number; bottom: number };
+}
+
+function readEnemy(): EnemyBrowserSnapshot | null {
+  const current = activeWorld();
+  if (!current || !(current.scene instanceof WorldScene)) return null;
+  const enemy = current.scene.children.getByName('wanderer');
+  const snapshot = current.scene.getWandererSnapshot();
+  if (!(enemy instanceof Wanderer) || !snapshot) return null;
+  const { body } = enemy;
+  return { ...snapshot, count: current.scene.children.list.filter(object => object.name === 'wanderer' && object.active).length,
+    body: { left: body.left, right: body.right, top: body.top, bottom: body.bottom } };
+}
+
 declare global {
   interface Window {
     lifecycleSnapshot(): LifecycleSnapshot;
     playerSnapshot(): PlayerSnapshot | null;
     interactionSnapshot(): InteractionSnapshot | null;
     survivalSnapshot(): SurvivalBrowserSnapshot | null;
+    enemySnapshot(): EnemyBrowserSnapshot | null;
+    placePlayerForEnemyTest(position: Point): void;
+    probeWandererPhysics(position: Point, velocity: Point, frames: number): EnemyBrowserSnapshot | null;
     advanceGameFrames(frameMs: number, frames: number): { dx: number; dy: number; steps: number; beforeSurvival?: SurvivalState; afterSurvival?: SurvivalState };
   }
 }
@@ -207,6 +228,29 @@ declare global {
 window.playerSnapshot = readPlayer;
 window.interactionSnapshot = readInteraction;
 window.survivalSnapshot = readSurvival;
+window.enemySnapshot = readEnemy;
+// Setup only: position the actual player body at a clear scenario location.
+// Input, perception, AI, collisions, timers and movement still use real engine steps.
+// The regular application has no such hook.
+window.placePlayerForEnemyTest = position => {
+  const current = activeWorld();
+  if (!current) throw new Error('No active player.');
+  current.player.body.reset(position.x, position.y);
+};
+
+// Native collision probe: for this controlled test only, override commanded
+// velocity immediately before physics (after the scene's normal update).
+// Arcade's actual collider and world bounds must stop the body.
+window.probeWandererPhysics = (position, velocity, frames) => {
+  const current = activeWorld();
+  const enemy = current?.scene.children.getByName('wanderer');
+  if (!current || !(enemy instanceof Wanderer)) throw new Error('No active Wanderer.');
+  enemy.body.reset(position.x, position.y);
+  const push = () => { enemy.setVelocity(velocity.x, velocity.y); };
+  current.scene.events.on(Phaser.Scenes.Events.PRE_UPDATE, push);
+  try { window.advanceGameFrames(1000/60, frames); return readEnemy(); }
+  finally { current.scene.events.off(Phaser.Scenes.Events.PRE_UPDATE, push); }
+};
 
 // Test-only: drive the actual engine with deterministic frame deltas while
 // the native loop sleeps, then resume it. Nothing is exposed in production.
