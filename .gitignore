@@ -24,3 +24,7 @@ Thumbs.db
 
 # Deployment metadata
 .vercel/
+
+# Browser test outputs
+test-results/
+playwright-report/

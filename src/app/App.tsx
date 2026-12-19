@@ -1,9 +1,14 @@
-import { ProjectIntro } from '@/components/ProjectIntro';
+import { GameCanvas } from '@/components/GameCanvas';
+import { PROJECT } from '@/constants/project';
 
 export default function App() {
   return (
-    <main className="flex min-h-dvh items-center justify-center px-6 py-16 sm:px-12">
-      <ProjectIntro />
+    <main className="h-dvh w-full overflow-hidden bg-[#080c0a]">
+      <h1 className="sr-only">{PROJECT.title}</h1>
+      <p id="game-controls" className="sr-only">
+        {PROJECT.tagline} Press Enter to start, Escape to return to the menu.
+      </p>
+      <GameCanvas />
     </main>
   );
 }

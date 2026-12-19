@@ -1,0 +1,43 @@
+import * as Phaser from 'phaser';
+import { SCENE_KEYS } from '@/game/config/sceneKeys';
+
+export class PreloadScene extends Phaser.Scene {
+  private failedAssets: string[] = [];
+
+  constructor() {
+    super(SCENE_KEYS.preload);
+  }
+
+  preload(): void {
+    this.failedAssets = [];
+    const onLoadError = (file: Phaser.Loader.File): void => {
+      this.failedAssets.push(file.key);
+      console.error('LAST SIGNAL asset failed to load:', file.key);
+    };
+    const detach = (): void => {
+      this.load.off(Phaser.Loader.Events.FILE_LOAD_ERROR, onLoadError);
+      this.events.off(Phaser.Scenes.Events.SHUTDOWN, detach);
+      this.events.off(Phaser.Scenes.Events.DESTROY, detach);
+    };
+
+    this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, onLoadError);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, detach);
+    this.events.once(Phaser.Scenes.Events.DESTROY, detach);
+
+    // No external assets exist yet. Queue real files here when available.
+  }
+
+  create(): void {
+    if (this.failedAssets.length > 0) {
+      this.add.text(320, 180, 'Required assets failed to load.\nReload to retry.', {
+        fontFamily: 'monospace',
+        fontSize: '16px',
+        color: '#e5e8e3',
+        align: 'center',
+      }).setOrigin(0.5);
+      return;
+    }
+
+    this.scene.start(SCENE_KEYS.menu);
+  }
+}

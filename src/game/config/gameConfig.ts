@@ -1,12 +1,44 @@
+import * as Phaser from 'phaser';
 import type { GameViewportConfig } from '@/types/game';
+import { BootScene } from '@/game/scenes/BootScene';
+import { PreloadScene } from '@/game/scenes/PreloadScene';
+import { MenuScene } from '@/game/scenes/MenuScene';
+import { DevelopmentScene } from '@/game/scenes/DevelopmentScene';
 
-/**
- * Initial pixel-art viewport defaults only. Day 2 will compose these
- * into a full Phaser GameConfig and own the engine lifecycle.
- */
 export const gameViewportConfig = {
   width: 640,
   height: 360,
   pixelArt: true,
   backgroundColor: '#101513',
 } as const satisfies GameViewportConfig;
+
+/** A fresh Phaser configuration per mounted host, never a shared instance. */
+export function createGameConfig(parent: HTMLElement): Phaser.Types.Core.GameConfig {
+  return {
+    ...gameViewportConfig,
+    type: Phaser.AUTO,
+    parent,
+    antialias: false,
+    antialiasGL: false,
+    roundPixels: true,
+    autoFocus: false,
+    banner: false,
+    // No audio assets or sound interactions are required yet.
+    audio: { noAudio: true },
+    scale: {
+      mode: Phaser.Scale.FIT,
+      autoCenter: Phaser.Scale.CENTER_BOTH,
+      width: gameViewportConfig.width,
+      height: gameViewportConfig.height,
+      autoRound: false,
+    },
+    physics: {
+      default: 'arcade',
+      arcade: {
+        gravity: { x: 0, y: 0 },
+        debug: false,
+      },
+    },
+    scene: [BootScene, PreloadScene, MenuScene, DevelopmentScene],
+  };
+}

@@ -22,3 +22,13 @@ body {
   margin: 0;
   min-width: 320px;
 }
+
+.game-canvas canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.game-canvas:focus-visible {
+  outline: 2px solid var(--color-signal);
+  outline-offset: -2px;
+}
