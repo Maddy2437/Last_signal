@@ -1,3 +1,5 @@
+import type { SurvivalStat } from '@/game/config/survivalConfig';
+
 /** Stable identifiers, plain data and provisional resource limits. */
 export const ITEM_IDS = ['canned-food', 'water-bottle', 'medical-supplies'] as const;
 export type ItemId = (typeof ITEM_IDS)[number];
@@ -11,23 +13,25 @@ export interface ItemDefinition {
   readonly category: ItemCategory;
   readonly stackable: boolean;
   readonly maxStack: number;
+  readonly useKey: 1 | 2 | 3;
+  readonly restoration: { readonly stat: SurvivalStat; readonly amount: number };
 }
 
 export const ITEM_DEFINITIONS: Readonly<Record<ItemId, ItemDefinition>> = {
   'canned-food': {
     id: 'canned-food', name: 'Canned Food', shortName: 'Food',
     description: 'An unopened tin of preserved food.', category: 'food',
-    stackable: true, maxStack: 3,
+    stackable: true, maxStack: 3, useKey: 1, restoration: { stat: 'hunger', amount: 30 },
   },
   'water-bottle': {
     id: 'water-bottle', name: 'Water Bottle', shortName: 'Water',
     description: 'A sealed bottle of drinking water.', category: 'water',
-    stackable: true, maxStack: 2,
+    stackable: true, maxStack: 2, useKey: 2, restoration: { stat: 'thirst', amount: 40 },
   },
   'medical-supplies': {
     id: 'medical-supplies', name: 'Medical Supplies', shortName: 'Med',
     description: 'A small packet of first-aid supplies.', category: 'medical',
-    stackable: true, maxStack: 2,
+    stackable: true, maxStack: 2, useKey: 3, restoration: { stat: 'health', amount: 35 },
   },
 };
 

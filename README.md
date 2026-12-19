@@ -6,7 +6,7 @@ LAST SIGNAL is a planned desktop-first, single-player, top-down 2D survival horr
 
 ## Status
 
-Day 5 — interaction and item collection. React hosts a running Phaser 3 game with native Boot, Preload, Menu and World scenes. Start (or Enter) opens a 1280×720 abandoned urban street blockout with a main road, two sidewalks, alleys, eight building footprints, three vehicles, rubble and streetlights. Buildings, vehicles, large rubble and lamp bases block the procedural placeholder player. Eight-direction movement, sprinting, world boundaries and smooth bounded camera follow remain intact. The 640×360 canvas preserves aspect ratio. Approach one of 11 resource pickups and press E to collect Canned Food, Water Bottle or Medical Supplies. The nearest reachable pickup within 44 world pixels is highlighted; a three-slot pack supports stacking and shows quantities. Collecting an item removes it from the street; a rejected pickup remains available. Returning to the menu and starting again resets the run. No resource consumption, building interiors, final art, enemies, combat, survival meters or save system are implemented.
+Day 6 — survival mechanics and resource consumption. React hosts a running Phaser 3 game with native Boot, Preload, Menu and World scenes. Start (or Enter) opens a 1280×720 abandoned urban street blockout with a main road, two sidewalks, alleys, eight building footprints, three vehicles, rubble and streetlights. Buildings, vehicles, large rubble and lamp bases block the procedural placeholder player. Eight-direction movement, sprinting, world boundaries and smooth bounded camera follow remain intact. The 640×360 canvas preserves aspect ratio. Approach one of 11 resource pickups and press E to collect Canned Food, Water Bottle or Medical Supplies. The nearest reachable pickup within 44 world pixels is highlighted; a three-slot pack supports stacking and shows quantities. Collecting an item removes it from the street; a rejected pickup remains available. The survival HUD tracks Health, Hunger and Thirst as fictional game points from 0–100. Hunger and Thirst decrease during active simulation; depleted resources reduce Health. Use collected supplies with 1, 2 or 3 to restore their respective stat. An unavailable item or full stat does not consume a resource. At zero Health, the run ends and movement, pickup and consumption stop. Restarting or returning to the menu and starting again restores the original spawn, stats, empty pack and pickups. Values are provisional game-balance parameters. No building interiors, final art, enemies, combat or save system are implemented.
 
 | Input | Action |
 | --- | --- |
@@ -14,6 +14,10 @@ Day 5 — interaction and item collection. React hosts a running Phaser 3 game w
 | WASD / arrow keys | Move in eight directions (112 world px/s) |
 | Shift + movement | Sprint (176 world px/s) |
 | E | Interact with the nearest reachable pickup (one action per press) |
+| 1 | Use Canned Food (+30 Hunger, capped at maximum) |
+| 2 | Use Water Bottle (+40 Thirst, capped at maximum) |
+| 3 | Use Medical Supplies (+35 Health, capped at maximum) |
+| Restart / Enter (run ended) | Start a fresh run |
 | MENU / ESC or Escape | Return to the menu |
 
 ## Technology
@@ -47,7 +51,7 @@ Open the local address printed by Vite (normally http://localhost:5173).
 | `npm run lint` | Run ESLint; warnings and errors fail the command |
 | `npm run build` | Type-check and create a production build in `dist/` |
 | `npm run preview` | Serve the production build locally |
-| `npm run test:browser` | Run the automated Chromium movement, collision, camera, interaction, inventory, scene, scaling and lifecycle tests |
+| `npm run test:browser` | Run the automated Chromium movement, collision, camera, interaction, inventory, survival, scene, scaling and lifecycle tests |
 
 ### Browser tests
 

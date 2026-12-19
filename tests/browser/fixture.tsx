@@ -10,6 +10,7 @@ import { Player } from '@/game/entities/Player';
 import { SCENE_KEYS } from '@/game/config/sceneKeys';
 import { WorldScene } from '@/game/scenes/WorldScene';
 import { ITEM_IDS } from '@/game/config/itemConfig';
+import { SURVIVAL_STATS, type SurvivalState } from '@/game/config/survivalConfig';
 import type { InventorySnapshot } from '@/game/systems/InventorySystem';
 import '@/styles/index.css';
 
@@ -162,17 +163,50 @@ function readInteraction(): InteractionSnapshot | null {
   };
 }
 
+export type SurvivalBrowserSnapshot = {
+  state: SurvivalState;
+  values: (string | null)[];
+  bars: number[];
+  warning: string | null;
+  gameOverCount: number;
+  physicsPaused: boolean;
+};
+
+function readSurvival(): SurvivalBrowserSnapshot | null {
+  const current = activeWorld();
+  if (!current || !(current.scene instanceof WorldScene)) return null;
+  const state = current.scene.getSurvivalSnapshot();
+  if (!state) return null;
+  const text = (name: string) => {
+    const object = current.scene.children.getByName(name);
+    return object instanceof Phaser.GameObjects.Text && object.visible ? object.text : null;
+  };
+  return {
+    state,
+    values: SURVIVAL_STATS.map(stat => text('survival-value:' + stat)),
+    bars: SURVIVAL_STATS.map(stat => {
+      const object = current.scene.children.getByName('survival-bar:' + stat);
+      return object instanceof Phaser.GameObjects.Rectangle ? object.displayWidth : -1;
+    }),
+    warning: text('survival-warning'),
+    gameOverCount: current.scene.children.list.filter(object => object.name === 'game-over-title' && object.active).length,
+    physicsPaused: current.scene.physics.world.isPaused,
+  };
+}
+
 declare global {
   interface Window {
     lifecycleSnapshot(): LifecycleSnapshot;
     playerSnapshot(): PlayerSnapshot | null;
     interactionSnapshot(): InteractionSnapshot | null;
-    advanceGameFrames(frameMs: number, frames: number): { dx: number; dy: number; steps: number };
+    survivalSnapshot(): SurvivalBrowserSnapshot | null;
+    advanceGameFrames(frameMs: number, frames: number): { dx: number; dy: number; steps: number; beforeSurvival?: SurvivalState; afterSurvival?: SurvivalState };
   }
 }
 
 window.playerSnapshot = readPlayer;
 window.interactionSnapshot = readInteraction;
+window.survivalSnapshot = readSurvival;
 
 // Test-only: drive the actual engine with deterministic frame deltas while
 // the native loop sleeps, then resume it. Nothing is exposed in production.
@@ -181,11 +215,13 @@ window.advanceGameFrames = (frameMs, frames) => {
   const before = readPlayer();
   if (!current || !before) throw new Error('No active player to advance.');
   const { game, player, scene } = current;
+  const beforeSurvival = scene instanceof WorldScene ? scene.getSurvivalSnapshot() : undefined;
   game.loop.sleep();
   try {
     const now = performance.now();
     for (let i = 1; i <= frames; i++) game.step(now + i * frameMs, frameMs);
-    return { dx: player.x - before.x, dy: player.y - before.y, steps: (worldSteps.get(scene) ?? 0) - before.steps };
+    return { dx: player.x - before.x, dy: player.y - before.y, steps: (worldSteps.get(scene) ?? 0) - before.steps,
+      beforeSurvival, afterSurvival: scene instanceof WorldScene ? scene.getSurvivalSnapshot() : undefined };
   } finally {
     game.loop.wake();
   }

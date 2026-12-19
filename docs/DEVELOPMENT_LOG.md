@@ -179,3 +179,34 @@ The production build still emits the existing non-blocking Phaser chunk-size war
 ### Limitations and future scope
 
 Interaction range, item stack maxima and slot capacity are configurable prototype values. Pickups are fixed outdoor single-unit resources; all three types stack. There is no drop/use action, item consumption, hunger or health mechanics, enemy AI, combat, crafting, trading, radio, shelter, weather, day/night, save/load, multiple locations or final artwork. The compact HUD is not a full inventory screen. No Day 6 work was started.
+
+## Day 6 — Survival mechanics and resource consumption (2026-12-19)
+
+### Scope and implementation
+
+- Inspected clean `main` at Day 5 commit `fce43c87a00fec29284556b48d2e1f7c02275473` and verified the matching remote. Preserved the existing 1280×720 street, 640×360 viewport, player controls, Arcade collisions, bounded camera, interactions, pickups and React/Phaser lifecycle.
+- Added `SurvivalSystem` and centralized `survivalConfig.ts`; Health, Hunger and Thirst start at 100 with maximum 100 and minimum zero. Fictional game-point depletion: Hunger 0.15/s and Thirst 0.25/s. A depleted Hunger causes 2 Health points/s of damage; depleted Thirst causes 3/s. Simultaneous effects add. The pure model validates its configuration, integrates elapsed Phaser simulation time across depletion thresholds and ends the interval at the exact lethal instant. No passive healing or wall-clock/offline progression.
+- Added `ResourceConsumption`, extension of the typed existing item definitions and atomic quantity/removal operations. Intentional number-key presses (1 Food +30 Hunger, 2 Water +40 Thirst, 3 Medical Supplies +35 Health) remove one item only on success. Restoration is limited by the maximum; missing resources, full target and ended runs never waste items. Empty stacks release their slot; holding a key does not repeat use.
+- Added a camera-fixed `SurvivalHud` with reused bars and numeric game-point labels, amber warnings at or below 20% of Hunger/Thirst, and a minimal run-ended modal. The existing pack summary displays the three controls and successful/blocked feedback. No final art, external assets, new dependencies or extra gameplay systems.
+- WorldScene advances the model once per PRE_UPDATE before movement and Arcade physics. Zero Health immediately stops velocity, pauses physics and camera following, clears the interaction prompt/feedback and blocks further movement, depletion, pickup and use. Enter/Restart rebuilds WorldScene; Escape/Menu returns to MenuScene. Fresh runs restore stats, spawn, empty pack and all 11 pickups. All added update/keyboard listeners are scene-scoped and detached on shutdown.
+- Added seven engine-independent tests and three native-browser cases; the existing regression suite remains intact. The initial full run passed 24/25; the final scene-transition poll threw during the interval in which WorldScene was inactive. Changed the assertion to tolerate an absent snapshot until the world becomes active. The targeted regression and entire rerun passed.
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| TypeScript / ESLint | Passed; zero errors or lint warnings |
+| Playwright Chromium suite | 25/25 passed in 1.4 min (15 browser cases and 10 engine-independent rule/layout cases) |
+| Model and timing | Exact configured values; equal elapsed time at 30/60 Hz; threshold integration, combined damage, clamping, exact lethal instant, detached state and invalid config covered |
+| Resource use | All three real pickups used through number keys; verifies actual stats, quantities, matching stack removal, released slots, maximum clamp, full/missing/ended rejection and held-key suppression |
+| HUD and run end | Actual bar widths and numeric labels, warning visibility, zero Health overlay count; freezes physics, player position, stats, pickup and use; keyboard/pointer restart and menu re-entry restore clean state and one game/canvas |
+| Day 1–5 regression | All 15 previous cases pass; movement, collision, camera, interaction, pack, scene, responsive canvas and StrictMode cleanup preserved |
+| Production build | Passed; 56 modules transformed, 4.63 s; JS 1461.43 kB / 412.59 kB gzip |
+| Production preview | HTTP 200; real keyboard collection, full-Health rejection, successful Food and Water use, menu return and restart; single 640×360 canvas; zero console/page errors and failed resource requests |
+| Manual visual review | Inspected production captures of initial HUD, rejected full-stat consumption, successful consumption and updated pack, low-resource warning, run-ended overlay and fresh run. Long-run screenshots use an externally accelerated browser clock, not altered production rates or injected game state. Both production sessions reported zero errors/failed requests. |
+
+The production build still emits the existing non-blocking Phaser bundle-size warning. Headless Chromium was used, with the same npm proxy/NO_COLOR environment notices. The built game was served locally, not deployed. No dependencies or package configuration changed.
+
+### Limitations and future scope
+
+All balancing rates, limits and warning threshold are configurable prototype game values. The pack remains a three-slot summary; effects are single-stat, immediate and explicit. Only Hunger/Thirst depletion currently reduces Health. No stamina consumption, enemy AI, combat, weapons, shelter, crafting, trading, radio, day/night, weather, save/load, multiple locations or final artwork. No Day 7 work started.

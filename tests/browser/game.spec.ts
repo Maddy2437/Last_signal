@@ -546,3 +546,153 @@ test('real street traversal collects three resource types, stacks despite full s
   expect(rejected.quantities).toEqual(full.quantities);
   expect(errors).toEqual([]);
 });
+
+async function survivalSnapshot(page: Page) {
+  const snapshot = await page.evaluate(() => window.survivalSnapshot());
+  if (!snapshot) throw new Error('World survival state is not active.');
+  return snapshot;
+}
+
+test('survival updates once per elapsed game frame, with accurate HUD percentages across 30/60 Hz steps', async ({ page }) => {
+  const errors = await enterWorld(page);
+  const initial = await survivalSnapshot(page);
+  expect(initial.state.health).toBe(100);
+  expect(initial.state.hunger).toBeGreaterThan(99.8);
+  expect(initial.state.thirst).toBeGreaterThan(99.8);
+  for (const [ms, count] of [[1000 / 60, 60], [1000 / 30, 30]]) {
+    const sample = await page.evaluate(([frameMs, frames]) => window.advanceGameFrames(frameMs, frames), [ms, count]);
+    expect(sample.beforeSurvival && sample.afterSurvival).toBeTruthy();
+    const before = sample.beforeSurvival!;
+    const after = sample.afterSurvival!;
+    expect(before.hunger - after.hunger).toBeCloseTo(0.15, 8);
+    expect(before.thirst - after.thirst).toBeCloseTo(0.25, 8);
+    expect(after.health).toBe(100);
+  }
+  const current = await survivalSnapshot(page);
+  expect(current.bars[0]).toBeCloseTo(66, 5);
+  expect(current.bars[1]).toBeCloseTo(66 * current.state.hunger / 100, 5);
+  expect(current.bars[2]).toBeCloseTo(66 * current.state.thirst / 100, 5);
+  expect(current.values[0]).toBe('100.0');
+  expect(current.warning).toBeNull();
+  expect(errors).toEqual([]);
+});
+
+test('number keys consume collected resources, preserve full stats, and reject held or missing resources', async ({ page }) => {
+  test.setTimeout(60_000);
+  const errors = await enterWorld(page);
+  await page.keyboard.press('1');
+  await expect.poll(async () => (await interactionSnapshot(page)).feedback).toBe('No Canned Food available');
+  await travelUntil(page, ['w'], p => p.y < 299);
+  await collectPickup(page, 'residence-food', '+1 Canned Food');
+  await travelUntil(page, ['d'], p => p.x > 674);
+  await collectPickup(page, 'residence-water', '+1 Water Bottle');
+  await travelUntil(page, ['s'], p => p.y > 359);
+  await travelUntil(page, ['d'], p => p.x > 698);
+  await travelUntil(page, ['s'], p => p.y > 421);
+  await collectPickup(page, 'service-medical', '+1 Medical Supplies');
+  await travelUntil(page, ['a'], p => p.x < 619);
+  await collectPickup(page, 'diner-food', '+1 Canned Food');
+  expect((await interactionSnapshot(page)).quantities).toEqual(['Food 2', 'Water 1', 'Med 1']);
+
+  await page.keyboard.press('3');
+  await expect.poll(async () => (await interactionSnapshot(page)).feedback).toBe('Health full — item saved');
+  expect((await interactionSnapshot(page)).quantities).toEqual(['Food 2', 'Water 1', 'Med 1']);
+  expect((await survivalSnapshot(page)).state.health).toBe(100);
+
+  // Accelerate only the test's real engine delta, not production rates or
+  // model state. Gameplay time advances through the registered update.
+  await page.evaluate(() => window.advanceGameFrames(410_000, 1));
+  const low = await survivalSnapshot(page);
+  expect(low.state.thirst).toBe(0);
+  expect(low.state.health).toBeGreaterThan(0);
+  expect(low.state.health).toBeLessThan(65);
+  expect(low.warning).toBe('LOW THIRST');
+  expect(low.bars[2]).toBe(0);
+
+  const beforeFood = low.state.hunger;
+  await withKeys(page, ['1'], async () => {
+    await expect.poll(async () => (await interactionSnapshot(page)).quantities).toEqual(['Food 1', 'Water 1', 'Med 1']);
+    for (let i = 0; i < 4; i++) await page.keyboard.down('1');
+    await waitForSteps(page, 15);
+    expect((await interactionSnapshot(page)).quantities).toEqual(['Food 1', 'Water 1', 'Med 1']);
+    const afterFood = (await survivalSnapshot(page)).state.hunger;
+    expect(afterFood - beforeFood).toBeGreaterThan(29.5);
+    expect(afterFood - beforeFood).toBeLessThanOrEqual(30);
+  });
+  await page.keyboard.press('2');
+  await expect.poll(async () => (await interactionSnapshot(page)).quantities).toEqual(['Food 1', 'Water 0', 'Med 1']);
+  const water = await survivalSnapshot(page);
+  expect(water.state.thirst).toBeGreaterThan(39.5);
+  expect(water.state.thirst).toBeLessThanOrEqual(40);
+  expect(water.warning).toBeNull();
+  const beforeHealth = water.state.health;
+  await page.keyboard.press('3');
+  await expect.poll(async () => (await interactionSnapshot(page)).quantities).toEqual(['Food 1', 'Water 0', 'Med 0']);
+  const healed = await survivalSnapshot(page);
+  expect(healed.state.health).toBeCloseTo(Math.min(100, beforeHealth + 35), 5);
+  expect(healed.bars[0]).toBeCloseTo(66 * healed.state.health / 100, 5);
+  expect((await interactionSnapshot(page)).summary).toBe('PACK 1/3');
+  await page.keyboard.press('2');
+  await expect.poll(async () => (await interactionSnapshot(page)).feedback).toBe('No Water Bottle available');
+  expect((await interactionSnapshot(page)).quantities).toEqual(['Food 1', 'Water 0', 'Med 0']);
+  // Consumption keys remain independent from movement and sprinting.
+  await withKeys(page, ['Shift', 'w', '3'], async () => velocity(page, 0, -176));
+  await velocity(page, 0, 0);
+  expect(errors).toEqual([]);
+});
+
+test('game over freezes movement, survival, pickup and consumption; keyboard and pointer restart create fresh runs', async ({ page }) => {
+  const errors = await enterWorld(page);
+  await travelUntil(page, ['w'], p => p.y < 299);
+  await collectPickup(page, 'residence-food', '+1 Canned Food');
+  await travelUntil(page, ['d'], p => p.x > 674);
+  await expectPrompt(page, '[E] PICK UP — WATER BOTTLE');
+  await page.evaluate(() => window.advanceGameFrames(450_000, 1));
+  const ended = await survivalSnapshot(page);
+  expect(ended.state.health).toBe(0);
+  expect(ended.state.thirst).toBe(0);
+  expect(ended.gameOverCount).toBe(1);
+  expect(ended.physicsPaused).toBe(true);
+  expect(ended.bars[0]).toBe(0);
+  const inventory = await interactionSnapshot(page);
+  expect(inventory.prompt).toBeNull();
+  expect(inventory.pickupIds).toContain('residence-water');
+  const position = await playerSnapshot(page);
+
+  await withKeys(page, ['w', 'd', 'Shift', 'e', '1', '2', '3'], async () => {
+    await page.evaluate(() => window.advanceGameFrames(5_000, 1));
+  });
+  expect(await survivalSnapshot(page)).toEqual(ended);
+  expect(await interactionSnapshot(page)).toEqual(inventory);
+  const still = await playerSnapshot(page);
+  expect(still.x).toBe(position.x);
+  expect(still.y).toBe(position.y);
+  expect(still.vx).toBe(0);
+  expect(still.vy).toBe(0);
+
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => window.survivalSnapshot()?.state.health)).toBe(100);
+  const fresh = await survivalSnapshot(page);
+  expect(fresh.state.hunger).toBeGreaterThan(99.8);
+  expect(fresh.state.thirst).toBeGreaterThan(99.8);
+  expect(fresh.gameOverCount).toBe(0);
+  expect(fresh.physicsPaused).toBe(false);
+  expect((await interactionSnapshot(page)).inventory.stacks).toEqual([]);
+  expect((await interactionSnapshot(page)).pickupIds).toHaveLength(STREET_PICKUPS.length);
+  expect((await playerSnapshot(page)).x).toBe(640);
+  expect((await playerSnapshot(page)).y).toBe(360);
+
+  // A second death and a pointer restart exercise cleanup on repeated runs.
+  await page.evaluate(() => window.advanceGameFrames(450_000, 1));
+  await expect.poll(async () => (await survivalSnapshot(page)).gameOverCount).toBe(1);
+  await clickGamePoint(page, 224, 218);
+  await expect.poll(() => page.evaluate(() => window.survivalSnapshot()?.state.health)).toBe(100);
+  await page.evaluate(() => window.advanceGameFrames(450_000, 1));
+  await clickGamePoint(page, 416, 218);
+  await expect.poll(() => page.evaluate(() => window.lifecycleSnapshot().activeScenes)).toEqual(['MenuScene']);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => window.survivalSnapshot()?.state.health)).toBe(100);
+  expect((await page.evaluate(() => window.lifecycleSnapshot())).created).toBe(1);
+  await expect(page.locator('canvas')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});

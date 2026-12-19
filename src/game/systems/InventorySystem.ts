@@ -48,6 +48,36 @@ export class InventorySystem {
     return true;
   }
 
+  quantity(itemId: ItemId): number {
+    let total = 0;
+    for (const stack of this.stacks) {
+      if (stack.itemId === itemId) total += stack.quantity;
+    }
+    return total;
+  }
+
+  /** All-or-nothing removal, preserving order and releasing empty slots. */
+  tryRemove(itemId: ItemId, quantity = 1): boolean {
+    if (!Number.isSafeInteger(quantity) || quantity <= 0 || this.quantity(itemId) < quantity) return false;
+    let remaining = quantity;
+    for (let i = 0; i < this.stacks.length && remaining > 0;) {
+      const stack = this.stacks[i];
+      if (stack.itemId !== itemId) {
+        i++;
+        continue;
+      }
+      const removed = Math.min(remaining, stack.quantity);
+      remaining -= removed;
+      if (removed === stack.quantity) {
+        this.stacks.splice(i, 1);
+      } else {
+        this.stacks[i] = { itemId, quantity: stack.quantity - removed };
+        i++;
+      }
+    }
+    return true;
+  }
+
   /** Detached, serializable state; mutating a returned array cannot affect inventory. */
   snapshot(): InventorySnapshot {
     return { capacity: this.capacity, stacks: this.stacks.map(stack => ({ ...stack })) };

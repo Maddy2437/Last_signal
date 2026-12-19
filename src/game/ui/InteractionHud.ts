@@ -27,7 +27,7 @@ export class InteractionHud {
     this.promptText = scene.add.text(320, 306, '', { ...FONT, fontSize: '11px', fontStyle: 'bold' })
       .setName('interaction-prompt').setOrigin(0.5).setScrollFactor(0).setDepth(12).setVisible(false);
 
-    this.feedbackPanel = scene.add.rectangle(320, 276, 292, 20, 0x101713, 0.94)
+    this.feedbackPanel = scene.add.rectangle(320, 276, 360, 20, 0x101713, 0.94)
       .setScrollFactor(0).setDepth(11).setVisible(false);
     this.feedbackText = scene.add.text(320, 276, '', { ...FONT, fontStyle: 'bold' })
       .setName('collection-feedback').setOrigin(0.5).setScrollFactor(0).setDepth(12).setVisible(false);
@@ -43,6 +43,13 @@ export class InteractionHud {
         .setName('inventory-count:' + id).setOrigin(0, 0.5).setScrollFactor(0).setDepth(12);
     });
     this.updateInventory(inventory);
+    scene.add.text(340, 342, ITEM_IDS.map(id => {
+      const item = ITEM_DEFINITIONS[id];
+      return item.useKey + ' ' + item.shortName.toUpperCase();
+    }).join('   ') + '   USE', FONT)
+      .setScrollFactor(0).setOrigin(0, 0.5).setDepth(12);
+    scene.add.rectangle(334, 331, 298, 23, 0x101713, 0.96)
+      .setOrigin(0).setStrokeStyle(1, 0x526658).setScrollFactor(0).setDepth(11);
   }
 
   updateInventory(inventory: InventorySnapshot): void {
@@ -69,10 +76,12 @@ export class InteractionHud {
     this.feedbackUntil = now + 2200;
   }
 
+  clearFeedback(): void {
+    this.feedbackText.setVisible(false);
+    this.feedbackPanel.setVisible(false);
+  }
+
   updateFeedback(now: number): void {
-    if (this.feedbackText.visible && now >= this.feedbackUntil) {
-      this.feedbackText.setVisible(false);
-      this.feedbackPanel.setVisible(false);
-    }
+    if (this.feedbackText.visible && now >= this.feedbackUntil) this.clearFeedback();
   }
 }

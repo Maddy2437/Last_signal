@@ -6,19 +6,28 @@ import { KeyboardMovementInput } from '@/game/input/KeyboardMovementInput';
 import { createStreetEnvironment } from '@/game/world/createStreetEnvironment';
 import { createStreetCollisions } from '@/game/world/createStreetCollisions';
 import { createSceneButton } from '@/game/scenes/sceneButton';
-import { INTERACTION_RADIUS, INVENTORY_CAPACITY, STREET_PICKUPS } from '@/game/config/itemConfig';
+import { INTERACTION_RADIUS, INVENTORY_CAPACITY, STREET_PICKUPS, ITEM_IDS, ITEM_DEFINITIONS } from '@/game/config/itemConfig';
 import { STREET_OBSTACLES } from '@/game/config/streetLayout';
 import { InteractionSystem } from '@/game/systems/InteractionSystem';
 import { InventorySystem, type InventorySnapshot } from '@/game/systems/InventorySystem';
 import { ItemPickup } from '@/game/objects/ItemPickup';
 import { InteractionHud } from '@/game/ui/InteractionHud';
+import { SurvivalSystem } from '@/game/systems/SurvivalSystem';
+import { consumeResource } from '@/game/systems/ResourceConsumption';
+import { SurvivalHud } from '@/game/ui/SurvivalHud';
+import type { SurvivalState } from '@/game/config/survivalConfig';
 
 export class WorldScene extends Phaser.Scene {
   private inventory?: InventorySystem;
+  private survival?: SurvivalSystem;
 
   /** Read-only game-state boundary for future inventory consumers. */
   getInventorySnapshot(): InventorySnapshot | undefined {
     return this.inventory?.snapshot();
+  }
+
+  getSurvivalSnapshot(): SurvivalState | undefined {
+    return this.survival?.snapshot();
   }
 
   constructor() {
@@ -39,6 +48,8 @@ export class WorldScene extends Phaser.Scene {
     let leaving = false;
     const inventory = new InventorySystem(INVENTORY_CAPACITY);
     this.inventory = inventory;
+    const survival = new SurvivalSystem();
+    this.survival = survival;
     // Reject pickups behind solid footprints even if their centers are in range.
     const blockers = STREET_OBSTACLES.map(o => new Phaser.Geom.Rectangle(o.x, o.y, o.width, o.height));
     const sightLine = new Phaser.Geom.Line();
@@ -51,10 +62,11 @@ export class WorldScene extends Phaser.Scene {
     }
     const interactKey = keyboard.addKey('E', false);
     const hud = new InteractionHud(this, inventory.snapshot());
+    const survivalHud = new SurvivalHud(this, survival);
     // Native Key down fires once per press, even for a short tap between
     // frames. Ignore OS repeats (including a repeat after a scene restart).
     const tryInteract = (_key: Phaser.Input.Keyboard.Key, event: KeyboardEvent): void => {
-      if (leaving || event.repeat) return;
+      if (leaving || !survival.alive || event.repeat) return;
       const result = interactions.interact(player.body.center);
       if (result) {
         if (result.status === 'success') hud.updateInventory(inventory.snapshot());
@@ -62,8 +74,24 @@ export class WorldScene extends Phaser.Scene {
       }
     };
     interactKey.on('down', tryInteract);
+    const numberCodes = { 1: Phaser.Input.Keyboard.KeyCodes.ONE,
+      2: Phaser.Input.Keyboard.KeyCodes.TWO, 3: Phaser.Input.Keyboard.KeyCodes.THREE } as const;
+    const useBindings = ITEM_IDS.map(id => {
+      const key = keyboard.addKey(numberCodes[ITEM_DEFINITIONS[id].useKey], false);
+      const use = (_key: Phaser.Input.Keyboard.Key, event: KeyboardEvent): void => {
+        if (leaving || !survival.alive || event.repeat) return;
+        const result = consumeResource(inventory, survival, id);
+        if (result.status === 'success') {
+          hud.updateInventory(inventory.snapshot());
+          survivalHud.update(survival);
+        }
+        hud.showFeedback(result, this.time.now);
+      };
+      key.on('down', use);
+      return { key, use };
+    });
     const updateInteractions = (): void => {
-      if (leaving) return;
+      if (leaving || !survival.alive) return;
       hud.updateTarget(interactions.nearest(player.body.center));
       hud.updateFeedback(this.time.now);
     };
@@ -76,10 +104,6 @@ export class WorldScene extends Phaser.Scene {
     // still use nearest-neighbor pixel-art sampling.
     camera.startFollow(player, false, cameraConfig.lerp, cameraConfig.lerp);
 
-    // PRE_UPDATE runs before Arcade Physics integrates velocity in UPDATE.
-    const updatePlayer = (): void => player.updateMovement();
-    this.events.on(Phaser.Scenes.Events.PRE_UPDATE, updatePlayer);
-
     const back = (): void => {
       if (leaving) return;
       leaving = true;
@@ -87,6 +111,35 @@ export class WorldScene extends Phaser.Scene {
       this.scene.start(SCENE_KEYS.menu);
     };
     keyboard.on('keydown-ESC', back);
+    const restart = (): void => {
+      if (leaving || survival.alive) return;
+      leaving = true;
+      this.scene.restart();
+    };
+    const restartKey = keyboard.addKey('ENTER', false);
+    const tryRestart = (_key: Phaser.Input.Keyboard.Key, event: KeyboardEvent): void => {
+      if (!event.repeat) restart();
+    };
+    restartKey.on('down', tryRestart);
+
+    // One elapsed-time update, before Arcade Physics integrates velocity.
+    // A death transition freezes the world immediately and only once.
+    const updatePlayer = (_time: number, delta: number): void => {
+      if (leaving || !survival.alive) return;
+      survival.advance(delta);
+      survivalHud.update(survival);
+      if (!survival.alive) {
+        player.setVelocity(0, 0);
+        this.physics.world.pause();
+        camera.stopFollow();
+        hud.updateTarget(undefined);
+        hud.clearFeedback();
+        survivalHud.showGameOver(restart, back);
+      } else {
+        player.updateMovement();
+      }
+    };
+    this.events.on(Phaser.Scenes.Events.PRE_UPDATE, updatePlayer);
 
     // A small camera-fixed control strip for the street blockout.
     this.add.rectangle(0, 0, 640, 38, 0x101513, 0.95)
@@ -105,8 +158,11 @@ export class WorldScene extends Phaser.Scene {
       this.events.off(Phaser.Scenes.Events.PRE_UPDATE, updatePlayer);
       this.events.off(Phaser.Scenes.Events.POST_UPDATE, updateInteractions);
       interactKey.off('down', tryInteract);
+      restartKey.off('down', tryRestart);
+      for (const { key, use } of useBindings) key.off('down', use);
       interactions.clear();
       this.inventory = undefined;
+      this.survival = undefined;
       keyboard.off('keydown-ESC', back);
       this.events.off(Phaser.Scenes.Events.SHUTDOWN, detach);
       this.events.off(Phaser.Scenes.Events.DESTROY, detach);
