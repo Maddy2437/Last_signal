@@ -49,6 +49,14 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   /** World angle: the base sprite faces up, while the beam points right. */
   get facingAngle(): number { return this.rotation - Math.PI / 2; }
 
+  /** Access-controlled fixed shelter spot within an otherwise solid building.
+   * Body is disabled only inside; exit always resets to the clear threshold. */
+  moveToShelter(x: number, y: number, inside: boolean): void {
+    this.setVelocity(0, 0);
+    this.body.enable = !inside;
+    this.body.reset(x, y);
+  }
+
   /** Run before the Arcade world step, not after physics integration. */
   updateMovement(): MovementMode {
     const { x, y, sprint } = this.movement.read();

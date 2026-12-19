@@ -9,6 +9,7 @@ export interface AttackObservation {
   readonly player: Point;
   readonly visible: boolean;
   readonly clear: boolean;
+  readonly playerProtected?: boolean;
 }
 export interface AttackSnapshot {
   readonly phase: 'ready' | 'windup' | 'recovery' | 'cooldown' | 'disabled';
@@ -47,6 +48,11 @@ export class EnemyAttackSystem {
     return { phase, readyAt: this.readyAt, startedAt: this.startedAt };
   }
 
+  /** End the current windup/recovery without resetting the earned cooldown. */
+  cancelCurrent(): void {
+    this.startedAt = undefined;
+  }
+
   disable(): void {
     this.disabled = true;
     this.startedAt = undefined;
@@ -58,7 +64,7 @@ export class EnemyAttackSystem {
     if (this.disabled) return idle;
     if (!Number.isFinite(now) || now < this.now) return { ...idle, active: this.startedAt !== undefined };
     this.now = now;
-    const valid = observation.state === 'CHASE' && observation.visible && observation.clear &&
+    const valid = !observation.playerProtected && observation.state === 'CHASE' && observation.visible && observation.clear &&
       Math.hypot(observation.enemy.x-observation.player.x, observation.enemy.y-observation.player.y) <= this.config.attackRange;
 
     if (this.startedAt !== undefined) {

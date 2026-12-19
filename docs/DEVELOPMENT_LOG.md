@@ -341,3 +341,30 @@ This is procedural visual visibility, not physical lights, shadow casting, playe
 ### Limitations and decisions
 
 The flashlight does not alter enemy perception or hearing. Obstacle-based AI and interaction line of sight remains intact, but the visual cone does not cast physical shadows or clip against building/vehicle footprints. Immediate recharge avoids an extra inventory slot or activation key; the three battery locations and charge economy are provisional. Art remains a procedural blockout, and the existing Phaser bundle-size warning remains. No shelter, radio, extra enemy types, crafting, new combat, save/load, or Day 11 features were introduced.
+
+## Day 11 — Safehouse, shelter protection and rest
+
+### Implemented
+
+- Verified clean local/remote main at Day 10 commit `03da90eb7f580836c0d1370cde5bdb6a281628f2`. Added one configured safehouse to the existing Auto Service garage. Exterior access at (1110,246), sheltered position at (1110,185), original 64×72 pixel cutaway nook; existing 44 px interaction radius and solid garage footprint remain. No new map, scene, asset pack, dependencies or pickup changes.
+- E enters only from the accessible threshold, moves the player to the fixed protected pocket and disables only the player's Arcade body. E exits back to the clear threshold, restores the body and cancels unfinished rest. The garage remains solid for the Wanderer and ordinary movement. Interactions inside are restricted to the exit; supply use remains available.
+- Protection independently overrides attack eligibility and immediately cancels an existing windup without resetting its cooldown. Sight and sound perception of the sheltered player are suppressed; the enemy continues its existing last-seen search and patrol logic instead of freezing or disappearing. Exit restores normal perception and attack eligibility.
+- R starts a deliberate 5-second rest only while sheltered, alive and below maximum HP. On completion it restores up to 15 HP using the authoritative SurvivalSystem; entering or leaving alone never heals, and exit/death cancels incomplete rest without partial rewards. No additional inventory cost. Rest splits elapsed simulation frames at the completion boundary; lethal depletion at or before that boundary wins. Hunger, thirst, depletion damage, clock and active flashlight battery continue, with shared alive elapsed time and run-ended handling.
+- Added the compact camera-fixed shelter HUD, entrance marking, protected cutaway and changing E prompt; progress, completion, full-health rejection and cancellation feedback use scene-owned objects. Restart resets the shelter and listeners, and menu/shutdown use the established Phaser cleanup.
+- Found a real rapid-input bug in the initial full suite (83/84 passed): Phaser 3.90 keyboard queue replay can redispatch an earlier keydown when E, R or F arrive before POST_STEP. A scene-local WeakSet of DOM keydown events now rejects replays as well as normal OS repeats, while allowing separate intentional presses. Added a deterministic browser regression using multiple native DOM taps in one render task. All five shelter browser cases passed in four consecutive runs (20/20).
+
+### Verified results
+
+| Check | Actual result |
+| --- | --- |
+| TypeScript / ESLint | Passed, zero errors or lint warnings |
+| Full automated Playwright suite | 85/85 passed (1.9 min), including all 73 Day 1–10 tests and 12 new shelter cases (7 pure rules, 5 native browser scenarios); 48 pure and 37 browser tests total |
+| Rest timing | 30/60 FPS and one elapsed delta produce the same 15 HP restoration; large frame split at exact completion; max-health clamp; lethal depletion before/at completion prevents rest restoration; no further updates after death |
+| Native shelter | Actual threshold navigation, range rejection, no repeat or replay, protected fixed pocket and full-health rejection, exit, windup cancellation with preserved cooldown, autonomous enemy search outside solid garage, resumed attacks after exit |
+| Native rest and lifecycle | Progress, completed restoration, resource consumption, clock and battery drain continue, exit cancellation, depletion death freeze, fresh-run reset of shelter objects and listeners, previous movement/AI/inventory/lighting tests pass |
+| Production build | Passed, Vite 7.3.8, 74 modules, 5.56 s; JS 1492.06 kB / 422.22 kB gzip. Existing large-bundle warning; no build errors |
+| Browser visuals | Entrance, protected interior, active rest and completed rest captured from real Phaser rendering with controlled scenario positioning and simulation for repeatability. Separately navigated the corrected compiled production app from default spawn using actual keyboard controls, entered the garage, attempted rest at full HP, toggled the flashlight, exited and restarted; HTTP 200, one 640×360 canvas, zero browser console/page errors, failed requests or HTTP error responses. |
+
+### Limitations and decisions
+
+This is a stationary, access-controlled cutaway within the existing solid garage, not a fully walkable building interior. Rest healing is configurable and repeatable when below maximum HP, subject to the normal ongoing survival costs; provisional balance. Protection affects enemy attacks only, not resource depletion or lighting. The enemy may resume pursuit outside the door, so exiting is not guaranteed safe. Placeholder artwork, local AI navigation, existing light cone without physical shadow casting and the Phaser bundle-size warning remain. No Day 12 work started.

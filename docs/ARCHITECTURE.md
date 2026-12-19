@@ -2,9 +2,9 @@
 
 ## Responsibility boundary
 
-React owns the application shell, Phaser host lifetime and future application overlays. The interaction prompt, pack summary, survival HUD, clock/visibility HUD, flashlight HUD and run-ended overlay are Phaser-native. Phaser owns game rendering, native scenes, the development world, physics, entities and simulation state. Do not implement simulation or collision logic in React.
+React owns the application shell, Phaser host lifetime and future application overlays. The interaction prompt, pack summary, survival HUD, clock/visibility HUD, flashlight HUD, shelter HUD and run-ended overlay are Phaser-native. Phaser owns game rendering, native scenes, the development world, physics, entities and simulation state. Do not implement simulation or collision logic in React.
 
-Day 10 adds a scene-local flashlight battery model, directional lighting, recharge pickups and battery HUD to the existing world, player, inventory, survival, AI, attack and day–night foundation. The four focused scenes are Boot, Preload, Menu and World. There are no external game assets; systems are implemented incrementally.
+Day 11 adds one safehouse, a shelter protection state and elapsed-time rest to the existing world, player, inventory, survival, AI, attack, day–night and flashlight foundation. The four focused scenes are Boot, Preload, Menu and World. There are no external game assets; systems are implemented incrementally.
 
 ## Current layout
 
@@ -14,12 +14,12 @@ src/
   components/          Dedicated React Phaser host
   constants/           Shared project identity
   game/
-    config/            Game, world, player, camera, street layout, items, survival, enemy, day-night, flashlight and scene keys
+    config/            Game, world, player, camera, street layout, items, survival, enemy, day-night, flashlight, shelter and scene keys
     entities/          Player and Wanderer Arcade sprites and movement behavior
     input/             Movement input contract and keyboard implementation
     objects/           Interactable contract and resource pickup objects
-    systems/           Independent interaction, inventory, survival, AI, perception, sound, attack, clock and flashlight rules
-    ui/                Phaser-native interaction, pack, survival, time and flashlight HUDs
+    systems/           Independent interaction, inventory, survival, AI, perception, sound, attack, clock, flashlight and shelter/rest rules
+    ui/                Phaser-native interaction, pack, survival, time, flashlight and shelter HUDs
     scenes/            Boot, Preload, Menu and World
     world/             Procedural street renderer, obstacle geometry, static collision setup and ambient lighting
   styles/              Tailwind CSS entry and UI tokens
@@ -141,13 +141,23 @@ Scene keys are centralized and passed to native `scene.start`. Boot is intention
 - The beam is visual only: the Wanderer's detection still interpolates 185–220 px based solely on the day–night factor and respects existing field of view/solid geometry. A visibility or stealth modifier would change the tuned behavior without an established stealth model. No physical shadow-casting or obstacle clipping of the visual cone yet; the existing enemy and pickup occlusion rules are not bypassed.
 - Rule and real-scene tests cover frame-independent drain including exact exhaustion, invalid/large delta, low warning, recharge cap and no auto-relight, post-death pause, native keyboard repeat, eight-direction facing, idle orientation, actual texture alpha inside/outside the cone, four phase transitions, camera boundaries, real pickup acceptance/rejection, pack preservation and lifecycle resets. The test fixture alone exposes engine telemetry and controlled scenario time/position.
 
+## Safehouse, shelter and resting (Day 11)
+
+- `shelterConfig.ts` designates one secured pocket of the existing Auto Service garage (garage footprint 870,58 to 1170,224). Its entrance is (1110,246), accessible from the north sidewalk within the existing 44 px interaction radius with normal geometry reachability. The 64×72 cutaway pocket at (1078,150) has a fixed avatar spot (1110,185); it is **not** a new walkable interior or separate map. Existing buildings, obstacles and pickups retain their exact coordinates. Procedural signage, a threshold and a compact rest nook use scene-owned graphics and text below ambient lighting.
+- `Shelter` implements the existing Interactable interface with one permanent registration whose position/prompt switch between entrance and interior. E enters or exits with existing held-key suppression; the registry re-queries reachability on activation. While protected, only that shelter interaction is eligible (no remote pickup through the solid garage). Player disables its own Arcade body while placed at the fixed pocket, stays visibly rendered and camera-followed, and re-enables/reset its body at the clear threshold on exit. The original garage collider still blocks every normal actor, including the Wanderer; no collision footprint changes or added bodies.
+- `ShelterSystem` owns protection, explicit entry/exit, rest duration, state and configuration validation in one pure module. The scene calls the existing survival authority through its advance method. While resting, a frame spanning the five-second completion boundary is split at that instant: SurvivalSystem advances the first interval, a living sheltered player receives up to 15 HP through `SurvivalSystem.restore`, then the remaining interval advances normally. Lethal depletion at or before completion cancels rest; no post-death time or revival. Both partitioned frames and one large frame produce equal resource/health results. No separate health maximum or duplicated depletion rate, independent timer, global state or rest-specific food/water cost. Rest is rejected outside, while running, at full HP or after death. Rest can repeat only via explicit R presses, when injured. E while resting cancels healing with no partial reward.
+- `EnemyAttackSystem` checks the explicit playerProtected observation at start and on every windup/recovery revalidation. Entering also immediately cancels any active attack without resetting its earned cooldown. Wanderer receives the same protection state and suppresses perception of the sheltered player and current footsteps, without disabling its AI: existing lost-sight, last-known search and patrol states continue. Outside, usual range/FOV/geometry/cooldown checks are unchanged; there is no added stealth system. The protected zone is proof against the Wanderer but not survival depletion.
+- `ShelterHud` is one camera-fixed native panel under the flashlight readout, with protected/outside status, R/E guidance, active seconds remaining and progress bar, completion/actual HP or cancellation feedback. Existing interaction marker/prompt refreshes a changed position or prompt even if object identity is unchanged. The scene keeps time, battery, enemy updates and fixed-zone rendering synchronized with alive elapsed time; no new lighting or inventory rule. Other resource number keys continue to work during rest.
+- Local lifecycle: one shelter, graphics pair and HUD per WorldScene, one native R callback removed on shutdown alongside existing E/F/number callbacks. A scene-local WeakSet rejects replays of the same DOM keydown object as well as OS repeats for E, R, F, number keys and restart. Phaser 3.90 can process an earlier queued keydown again after its keyup when another input arrives before POST_STEP; explicit same-frame DOM tap regression coverage verifies that distinct inputs still work once each. Weak event references do not retain input history. Game-over cancels active rest and disables all further simulation. Returning to the menu or starting a new run resets character body state, shelter state, graphics and original pickups. The cutaway remains visible at the death location until teardown; no extra scene or game instance.
+- Tests verify the threshold/room geometry, range and native input, attack windup cancellation and cooldown, AI search and post-exit attacks, health clamping, exact 30/60 FPS and large frame completion/death ordering, food/water depletion, medical consumption, continuous clock and flashlight drain, cancellation and full lifecycle. Scenario placement helpers exist only in the development test fixture.
+
 ## Planned communication
 
 Use an explicitly typed event/command boundary between React and Phaser. Phaser is the authority for gameplay state. Immutable, serializable snapshots can drive React HUD state; UI commands such as pause or item selection will be validated and applied by the engine. Never mirror the entire simulation in React or put Phaser runtime objects in persistence. Subscribe/unsubscribe at the lifecycle boundary. Introduce a shared state library only when actual needs justify it.
 
 ## Planned systems
 
-Build on the existing world, interaction, inventory, survival and Wanderer foundation incrementally: player combat, additional AI, audio, radio, and save/load. Keep pure rules testable separately from Phaser when practical; prevent cycles between UI and engine. Future saves will store versioned serializable data using LocalStorage, not live engine objects. No future-system stubs are included in Day 10.
+Build on the existing world, interaction, inventory, survival and Wanderer foundation incrementally: player combat, additional AI, audio, radio, and save/load. Keep pure rules testable separately from Phaser when practical; prevent cycles between UI and engine. Future saves will store versioned serializable data using LocalStorage, not live engine objects. No future-system stubs are included in Day 11.
 
 ## Quality checks
 

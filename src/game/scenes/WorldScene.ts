@@ -1,4 +1,8 @@
 import * as Phaser from 'phaser';
+import { SHELTER_CONFIG } from '@/game/config/shelterConfig';
+import { ShelterSystem, type ShelterSnapshot } from '@/game/systems/ShelterSystem';
+import { Shelter } from '@/game/objects/Shelter';
+import { ShelterHud } from '@/game/ui/ShelterHud';
 import { WANDERER_CONFIG } from '@/game/config/enemyConfig';
 import { EnemyAttackSystem, type AttackSnapshot } from '@/game/systems/EnemyAttackSystem';
 import { DayNightSystem, type DayNightSnapshot } from '@/game/systems/DayNightSystem';
@@ -34,6 +38,7 @@ export class WorldScene extends Phaser.Scene {
   private attack?: EnemyAttackSystem;
   private dayNight?: DayNightSystem;
   private flashlight?: FlashlightSystem;
+  private shelter?: ShelterSystem;
 
   /** Read-only game-state boundary for future inventory consumers. */
   getInventorySnapshot(): InventorySnapshot | undefined {
@@ -58,6 +63,10 @@ export class WorldScene extends Phaser.Scene {
 
   getFlashlightSnapshot(): FlashlightSnapshot | undefined {
     return this.flashlight?.snapshot();
+  }
+
+  getShelterSnapshot(): ShelterSnapshot | undefined {
+    return this.shelter && this.survival ? this.shelter.snapshot(this.survival) : undefined;
   }
 
   constructor() {
@@ -96,21 +105,49 @@ export class WorldScene extends Phaser.Scene {
     this.inventory = inventory;
     const survival = new SurvivalSystem();
     this.survival = survival;
+    const shelter = new ShelterSystem();
+    this.shelter = shelter;
+    const shelterHud = new ShelterHud(this);
+    const refreshShelter = () => shelterHud.update(shelter.snapshot(survival));
+    refreshShelter();
     const attack = new EnemyAttackSystem(WANDERER_CONFIG);
     this.attack = attack;
     let playerTintUntil = 0;
     // Reject pickups behind solid footprints even if their centers are in range.
-    const interactions = new InteractionSystem(INTERACTION_RADIUS, (from, to) => geometry.clear(from, to));
+    const interactions = new InteractionSystem(INTERACTION_RADIUS, (from, to) =>
+      shelter.protected ? to === shelterObject : geometry.clear(from, to));
     for (const placement of STREET_PICKUPS) {
       interactions.register(new ItemPickup(this, placement, inventory, flashlight));
     }
     const interactKey = keyboard.addKey('E', false);
     const hud = new InteractionHud(this, inventory.snapshot());
     const survivalHud = new SurvivalHud(this, survival);
-    // Native Key down fires once per press, even for a short tap between
-    // frames. Ignore OS repeats (including a repeat after a scene restart).
+    const shelterObject = new Shelter(this, shelter, survival, inside => {
+      const position = inside ? SHELTER_CONFIG.interior : SHELTER_CONFIG.entrance;
+      player.moveToShelter(position.x, position.y, inside);
+      movementMode = 'still';
+      beforeMovement = { ...position };
+      if (inside) {
+        attack.cancelCurrent();
+        wanderer.setAttackFeedback(false);
+      }
+      lighting.follow(player.x, player.y, player.facingAngle);
+      refreshShelter();
+    });
+    interactions.register(shelterObject);
+    // Phaser 3.90 processes the pending DOM event queue on every keyboard
+    // event, but clears it only at POST_STEP. A fast E tap followed by R/F
+    // between frames can replay the same keydown after its keyup. Ignore
+    // those identical event objects as well as OS repeats. Weak references
+    // avoid retaining input history, and genuine distinct taps still work.
+    const processedPresses = new WeakSet<KeyboardEvent>();
+    const acceptPress = (event: KeyboardEvent): boolean => {
+      if (event.repeat || processedPresses.has(event)) return false;
+      processedPresses.add(event);
+      return true;
+    };
     const tryInteract = (_key: Phaser.Input.Keyboard.Key, event: KeyboardEvent): void => {
-      if (leaving || !survival.alive || event.repeat) return;
+      if (leaving || !survival.alive || !acceptPress(event)) return;
       const result = interactions.interact(player.body.center);
       if (result) {
         if (result.status === 'success') {
@@ -118,12 +155,21 @@ export class WorldScene extends Phaser.Scene {
           flashlightHud.update(flashlight);
         }
         hud.showFeedback(result, this.time.now);
+        hud.updateTarget(interactions.nearest(player.body.center));
       }
     };
     interactKey.on('down', tryInteract);
+    const restKey = keyboard.addKey('R', false);
+    const tryRest = (_key: Phaser.Input.Keyboard.Key, event: KeyboardEvent): void => {
+      if (leaving || !survival.alive || !acceptPress(event)) return;
+      const result = shelter.startRest(survival);
+      refreshShelter();
+      hud.showFeedback(result, this.time.now);
+    };
+    restKey.on('down', tryRest);
     const flashlightKey = keyboard.addKey('F', false);
     const toggleFlashlight = (_key: Phaser.Input.Keyboard.Key, event: KeyboardEvent): void => {
-      if (leaving || !survival.alive || event.repeat) return;
+      if (leaving || !survival.alive || !acceptPress(event)) return;
       flashlight.toggle();
       lighting.update(dayNight.nightFactor, flashlight.on);
       lighting.follow(player.x, player.y, player.facingAngle);
@@ -135,11 +181,12 @@ export class WorldScene extends Phaser.Scene {
     const useBindings = ITEM_IDS.map(id => {
       const key = keyboard.addKey(numberCodes[ITEM_DEFINITIONS[id].useKey], false);
       const use = (_key: Phaser.Input.Keyboard.Key, event: KeyboardEvent): void => {
-        if (leaving || !survival.alive || event.repeat) return;
+        if (leaving || !survival.alive || !acceptPress(event)) return;
         const result = consumeResource(inventory, survival, id);
         if (result.status === 'success') {
           hud.updateInventory(inventory.snapshot());
           survivalHud.update(survival);
+          refreshShelter();
         }
         hud.showFeedback(result, this.time.now);
       };
@@ -150,7 +197,7 @@ export class WorldScene extends Phaser.Scene {
       if (leaving || !survival.alive) return;
       const position = player.body.center;
       lighting.follow(player.x, player.y, player.facingAngle);
-      noise.observe(simulationTime, position, movementMode, Math.hypot(position.x-beforeMovement.x, position.y-beforeMovement.y));
+      if (!shelter.protected) noise.observe(simulationTime, position, movementMode, Math.hypot(position.x-beforeMovement.x, position.y-beforeMovement.y));
       hud.updateTarget(interactions.nearest(position));
       hud.updateFeedback(this.time.now);
     };
@@ -171,6 +218,7 @@ export class WorldScene extends Phaser.Scene {
       attack.disable();
       dayNight.pause();
       flashlight.pause();
+      shelter.endRun();
       this.scene.start(SCENE_KEYS.menu);
     };
     keyboard.on('keydown-ESC', back);
@@ -181,7 +229,7 @@ export class WorldScene extends Phaser.Scene {
     };
     const restartKey = keyboard.addKey('ENTER', false);
     const tryRestart = (_key: Phaser.Input.Keyboard.Key, event: KeyboardEvent): void => {
-      if (!event.repeat) restart();
+      if (acceptPress(event)) restart();
     };
     restartKey.on('down', tryRestart);
 
@@ -190,6 +238,8 @@ export class WorldScene extends Phaser.Scene {
       attack.disable();
       dayNight.pause();
       flashlight.pause();
+      shelter.endRun();
+      refreshShelter();
       lighting.update(dayNight.nightFactor, false);
       flashlightHud.update(flashlight);
       player.setVelocity(0, 0).clearTint();
@@ -206,7 +256,8 @@ export class WorldScene extends Phaser.Scene {
     // All systems share the simulation clock; no independent damage timers.
     const updatePlayer = (_time: number, delta: number): void => {
       if (leaving || !survival.alive || !Number.isFinite(delta) || delta <= 0) return;
-      const activeMs = survival.advance(delta);
+      const activeMs = shelter.advance(delta, survival);
+      refreshShelter();
       simulationTime += activeMs;
       dayNight.advance(activeMs);
       flashlight.advance(activeMs);
@@ -220,11 +271,11 @@ export class WorldScene extends Phaser.Scene {
         return;
       }
       beforeMovement = { x: player.body.center.x, y: player.body.center.y };
-      movementMode = player.updateMovement();
-      wanderer.updateBehaviour(delta, beforeMovement, noise.recent(simulationTime), simulationTime, darkness);
+      movementMode = shelter.protected ? 'still' : player.updateMovement();
+      wanderer.updateBehaviour(delta, beforeMovement, noise.recent(simulationTime), simulationTime, darkness, shelter.protected);
       const enemy = wanderer.snapshot();
       const result = attack.step(simulationTime, { state: enemy.state, enemy: enemy.position,
-        player: beforeMovement, visible: enemy.visible, clear: enemy.visible && geometry.clear(enemy.position, beforeMovement) }, survival);
+        player: beforeMovement, playerProtected: shelter.protected, visible: enemy.visible, clear: enemy.visible && geometry.clear(enemy.position, beforeMovement) }, survival);
       if (result.active) wanderer.stopMovement();
       wanderer.setAttackFeedback(result.active);
       if (result.hit > 0) {
@@ -260,6 +311,7 @@ export class WorldScene extends Phaser.Scene {
       this.events.off(Phaser.Scenes.Events.POST_UPDATE, updateInteractions);
       interactKey.off('down', tryInteract);
       flashlightKey.off('down', toggleFlashlight);
+      restKey.off('down', tryRest);
       restartKey.off('down', tryRestart);
       for (const { key, use } of useBindings) key.off('down', use);
       interactions.clear();
@@ -271,6 +323,8 @@ export class WorldScene extends Phaser.Scene {
       flashlight.pause();
       this.dayNight = undefined;
       this.flashlight = undefined;
+      shelter.endRun();
+      this.shelter = undefined;
       this.wanderer = undefined;
       keyboard.off('keydown-ESC', back);
       this.events.off(Phaser.Scenes.Events.SHUTDOWN, detach);

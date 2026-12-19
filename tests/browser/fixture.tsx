@@ -264,6 +264,28 @@ function readFlashlight() {
 }
 export type FlashlightBrowserSnapshot = FlashlightSnapshot & NonNullable<ReturnType<typeof readFlashlight>>;
 
+function readShelter() {
+  const current = activeWorld();
+  if (!current || !(current.scene instanceof WorldScene)) return null;
+  const state = current.scene.getShelterSnapshot();
+  if (!state) return null;
+  const children = current.scene.children;
+  const room = children.getByName('safehouse-room');
+  const bar = children.getByName('rest-bar');
+  const text = (name: string) => {
+    const object = children.getByName(name);
+    return object instanceof Phaser.GameObjects.Text ? object.text : null;
+  };
+  return { ...state, bodyEnabled: current.player.body.enable,
+    roomVisible: room instanceof Phaser.GameObjects.Graphics && room.visible,
+    entranceCount: children.list.filter(object => object.name === 'safehouse-entrance').length,
+    roomCount: children.list.filter(object => object.name === 'safehouse-room').length,
+    hudCount: children.list.filter(object => object.name === 'shelter-hud').length,
+    status: text('shelter-status'), action: text('shelter-action'), detail: text('shelter-detail'),
+    barScale: bar instanceof Phaser.GameObjects.Rectangle ? bar.scaleX : -1 };
+}
+export type ShelterBrowserSnapshot = NonNullable<ReturnType<typeof readShelter>>;
+
 declare global {
   interface Window {
     lifecycleSnapshot(): LifecycleSnapshot;
@@ -273,6 +295,8 @@ declare global {
     enemySnapshot(): EnemyBrowserSnapshot | null;
     timeSnapshot(): TimeBrowserSnapshot | null;
     flashlightSnapshot(): FlashlightBrowserSnapshot | null;
+    shelterSnapshot(): ShelterBrowserSnapshot | null;
+    placeWandererForShelterTest(position: Point): void;
     flashlightTextureSamples(): { litFront: number; offFront: number; litBehind: number; offBehind: number;
       litBeyond: number; offBeyond: number; litOutsideAngle: number; offOutsideAngle: number };
     advanceClockForTest(deltaMs: number): void;
@@ -289,6 +313,13 @@ window.survivalSnapshot = readSurvival;
 window.enemySnapshot = readEnemy;
 window.timeSnapshot = readTime;
 window.flashlightSnapshot = readFlashlight;
+window.shelterSnapshot = readShelter;
+window.placeWandererForShelterTest = position => {
+  const current = activeWorld();
+  const enemy = current?.scene.children.getByName('wanderer');
+  if (!(enemy instanceof Wanderer)) throw new Error('No active Wanderer.');
+  enemy.body.reset(position.x, position.y);
+};
 window.flashlightTextureSamples = () => {
   const current = activeWorld();
   if (!current) throw new Error('No active world');

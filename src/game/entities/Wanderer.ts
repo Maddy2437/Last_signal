@@ -153,7 +153,7 @@ export class Wanderer extends Phaser.Physics.Arcade.Sprite {
     this.setVelocity(dx/length*speed, dy/length*speed);
   }
 
-  updateBehaviour(delta: number, player: Point, sound: SoundEvent | undefined, now: number, nightFactor = 0): void {
+  updateBehaviour(delta: number, player: Point, sound: SoundEvent | undefined, now: number, nightFactor = 0, playerProtected = false): void {
     if (!Number.isFinite(delta) || delta <= 0) return;
     const position = { x: this.body.center.x, y: this.body.center.y };
     // Native body progress watchdog: a blocked movement never pushes forever.
@@ -165,8 +165,8 @@ export class Wanderer extends Phaser.Physics.Arcade.Sprite {
     if (stuck) { this.resetRoute(); this.stopMovement(); this.stuckMs = 0; }
     this.retryMs = Math.max(0, this.retryMs-delta);
     this.darkness = nightFactor;
-    this.visiblePlayer = this.perception.sees(position, this.facing, player, nightFactor);
-    const heard = this.perception.hears(position, sound, now);
+    this.visiblePlayer = !playerProtected && this.perception.sees(position, this.facing, player, nightFactor);
+    const heard = playerProtected ? undefined : this.perception.hears(position, sound, now);
     this.audibleSound = Boolean(heard);
     const previous = this.decision.state;
     const previousTarget = this.decision.target;

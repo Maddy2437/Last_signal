@@ -61,9 +61,11 @@ export class InteractionHud {
   }
 
   updateTarget(target: Interactable | undefined): void {
-    if (target === this.target) return;
+    const prompt = target ? '[E] ' + target.prompt : '';
+    if (target === this.target && this.promptText.text === prompt &&
+        (!target || (this.marker.x === target.x && this.marker.y === target.y))) return;
     this.target = target;
-    this.promptText.setText(target ? '[E] ' + target.prompt : '').setVisible(Boolean(target));
+    this.promptText.setText(prompt).setVisible(Boolean(target));
     this.promptPanel.setVisible(Boolean(target));
     this.marker.setVisible(Boolean(target));
     if (target) this.marker.setPosition(target.x, target.y);
