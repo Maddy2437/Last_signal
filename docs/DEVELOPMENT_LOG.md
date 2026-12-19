@@ -79,3 +79,39 @@ Browser used Chromium 158.0.8127.0 with a temporary local executable because the
 ### Pending (Day 3 or later)
 
 Player/world, collision rules, gameplay systems, game assets, audio, final menu polish, deployment and save/load. No gameplay was implemented.
+
+## Day 3 — Player mechanics (2026-12-19)
+
+### Scope and implementation
+
+- Inspected the clean existing `main` at Day 2 commit `1ef3fd9aec2d8288d260665e15e86d2ae90f9364`, including the Phaser configuration, native scenes, React lifecycle, input, tests and version-locked Phaser patch. No new dependencies.
+- Replaced the temporary DevelopmentScene with WorldScene. Start/Enter enters the arena; the camera-fixed Menu button or Escape returns to the existing menu. The arena restarts at the original spawn without creating another Phaser game.
+- Added the Player Arcade Sprite, a reusable movement-input interface, scene-owned keyboard implementation, centralized world settings, and a static procedural ground. No final sprites, tilemaps or external art.
+- World is 1280×720 world pixels (viewport 640×360) with spawn (640, 360), a 24×24 dynamic player body, zero gravity and bounce, and native world-bound collisions only. The native test surface and direction marker visually identify the player and movement.
+- Walking speed 112 px/s, sprint speed 176 px/s. Eight-direction input uses ORed aliases and independently cancels opposites. Normalize vector with hypot before speed multiplication; stop by setting velocity to zero when the direction vector cancels or all movement keys release. PRE_UPDATE applies velocity before the explicit fixed 60 Hz Arcade simulation. Sprint does not consume stamina.
+- Main camera uses native follow and 0.16 interpolation on both axes, centered at spawn and clamped to world bounds. The initial camera test exposed a several-pixel convergence stall caused by Phaser flooring scroll during lerp; fractional scroll resolved it while maintaining nearest-neighbor pixel-art texture filtering. The player remains rendered above the temporary control strip at world edges.
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| TypeScript and ESLint | Passed (zero errors) |
+| Production build | Passed; 45 modules transformed; 4.38 s; JS 1441.38 KB / 405.42 KB gzip |
+| Playwright Chromium suite | All 5 tests passed (33.4 s) |
+| Eight directions | Actual WASD and arrow inputs; all 4 cardinals on both bindings and all 4 diagonals |
+| Speed / diagonal normalization | Asserted actual native-body velocity magnitude and position displacement per physics step; 112 px/s walk and 176 px/s sprint |
+| Opposite cancellation and aliases | Simultaneous opposing keys cancel per axis; duplicate aliases do not increase speed |
+| Idle / stop | Zero velocity and unchanged position after releases, no input and cancelling directions; facing retained when idle |
+| Sprint | Shift alone stays still; Shift increases walking speed, diagonals stay normalized, releasing Shift returns to walk speed |
+| Frame-rate consistency | Test-only driver runs actual Phaser game steps for equal 0.5 s simulated intervals at 60 Hz and 30 Hz; displacement per native 60 Hz physics step agrees |
+| Camera follow | Native scroll moved with player, converged within 2 px of the center after release |
+| Physics and camera boundaries | Real keyboard sprint reaches top-left and bottom-right with body inside all four edges; camera clamps to (0, 0) and (640, 360) |
+| Regression | Boot/Preload/Menu/World order; pointer and keyboard Start/Return; fresh spawn; one canvas/instance during transitions; StrictMode 3 created/3 destroyed and no accumulated tracked listeners; four viewport sizes |
+| Production preview browser | HTTP 200; visible player at spawn; actual diagonal sprint changes rendered view; stopped image remains identical after 500 ms; Escape reproduces original menu; Enter reproduces arena spawn; one canvas; zero console/page errors or failed requests |
+| Manual visual review | Inspected actual production screenshots at spawn and after camera follow; placeholder, facing marker, ground reference and unobstructed center player visible |
+
+The browser runner used Chromium 158.0.8127.0 with the existing temporary executable because the default system launcher is unavailable. The production bundle still reports the known non-blocking large-chunk warning. The camera's render-frame interpolation is intentionally native; physics consistency is tested separately at 30/60 Hz. The screenshots show the development arena, not final game art.
+
+### Pending (future days)
+
+Original cinematic pixel art and animation, tilemap/environment construction, gameplay collisions beyond world bounds, enemies, combat, survival attributes, item collection/inventory, radio, day/night, save/load, deployment. Day 4 not started.

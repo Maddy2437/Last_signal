@@ -3,7 +3,7 @@ import type { GameViewportConfig } from '@/types/game';
 import { BootScene } from '@/game/scenes/BootScene';
 import { PreloadScene } from '@/game/scenes/PreloadScene';
 import { MenuScene } from '@/game/scenes/MenuScene';
-import { DevelopmentScene } from '@/game/scenes/DevelopmentScene';
+import { WorldScene } from '@/game/scenes/WorldScene';
 
 export const gameViewportConfig = {
   width: 640,
@@ -36,9 +36,11 @@ export function createGameConfig(parent: HTMLElement): Phaser.Types.Core.GameCon
       default: 'arcade',
       arcade: {
         gravity: { x: 0, y: 0 },
+        fixedStep: true,
+        fps: 60,
         debug: false,
       },
     },
-    scene: [BootScene, PreloadScene, MenuScene, DevelopmentScene],
+    scene: [BootScene, PreloadScene, MenuScene, WorldScene],
   };
 }

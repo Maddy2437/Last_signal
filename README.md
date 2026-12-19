@@ -6,7 +6,14 @@ LAST SIGNAL is a planned desktop-first, single-player, top-down 2D survival horr
 
 ## Status
 
-Day 2 — Phaser integration. React hosts a running Phaser 3 game with native Boot, Preload and Menu scenes. The Start button (or Enter) opens a clearly identified development screen; Return to Menu (or Escape) goes back. The 640×360 canvas fits the viewport without distorting the game world. No gameplay, external game assets, saving or final menu polish is implemented.
+Day 3 — player mechanics. React hosts a running Phaser 3 game with native Boot, Preload, Menu and World scenes. Start (or Enter) opens a 1280×720 development arena. The procedural placeholder player has normalized eight-direction Arcade movement, sprinting, world boundaries and smooth bounded camera follow. The 640×360 canvas preserves aspect ratio. No final art, obstacles, enemies, combat, survival, items or save system are implemented.
+
+| Input | Action |
+| --- | --- |
+| Start / Enter | Enter the movement test arena |
+| WASD / arrow keys | Move in eight directions (112 world px/s) |
+| Shift + movement | Sprint (176 world px/s) |
+| MENU / ESC or Escape | Return to the menu |
 
 ## Technology
 
@@ -39,7 +46,7 @@ Open the local address printed by Vite (normally http://localhost:5173).
 | `npm run lint` | Run ESLint; warnings and errors fail the command |
 | `npm run build` | Type-check and create a production build in `dist/` |
 | `npm run preview` | Serve the production build locally |
-| `npm run test:browser` | Run the automated Chromium scene, scaling and lifecycle regression tests |
+| `npm run test:browser` | Run the automated Chromium movement, camera, scene, scaling and lifecycle regression tests |
 
 ### Browser tests
 

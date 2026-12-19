@@ -6,10 +6,13 @@ import * as Phaser from 'phaser';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { GameCanvas } from '@/components/GameCanvas';
+import { Player } from '@/game/entities/Player';
+import { SCENE_KEYS } from '@/game/config/sceneKeys';
 import '@/styles/index.css';
 
 const games: Phaser.Game[] = [];
 const sceneEntries: string[] = [];
+const worldSteps = new WeakMap<Phaser.Scene, number>();
 let created = 0;
 let destroyed = 0;
 let peakActive = 0;
@@ -33,6 +36,17 @@ const originalStart = systemsPrototype.start;
 systemsPrototype.start = function (this: Phaser.Scenes.Systems, data: object): void {
   this.events.once(Phaser.Scenes.Events.CREATE, () => {
     sceneEntries.push(this.settings.key);
+    if (this.settings.key === SCENE_KEYS.world) {
+      const scene = this.scene;
+      worldSteps.set(scene, 0);
+      const count = (): void => {
+        worldSteps.set(scene, (worldSteps.get(scene) ?? 0) + 1);
+      };
+      scene.physics.world.on(Phaser.Physics.Arcade.Events.WORLD_STEP, count);
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+        scene.physics.world?.off(Phaser.Physics.Arcade.Events.WORLD_STEP, count);
+      });
+    }
   });
   originalStart.call(this, data);
 };
@@ -76,11 +90,64 @@ export type LifecycleSnapshot = {
   activeScenes: string[];
 };
 
+export type PlayerSnapshot = {
+  x: number; y: number; vx: number; vy: number; rotation: number; steps: number;
+  body: { left: number; right: number; top: number; bottom: number; width: number; height: number };
+  camera: { x: number; y: number; width: number; height: number };
+  world: { width: number; height: number };
+};
+
+function activeWorld() {
+  const game = games.find(game => game.loop.running);
+  const scene = game?.scene.getScenes(true).find(scene => scene.sys.settings.key === SCENE_KEYS.world);
+  const player = scene?.children.getByName('player');
+  if (!game || !scene || !(player instanceof Player)) return undefined;
+  return { game, scene, player };
+}
+
+function readPlayer(): PlayerSnapshot | null {
+  const current = activeWorld();
+  if (!current) return null;
+  const { scene, player } = current;
+  const { body } = player;
+  const camera = scene.cameras.main;
+  const world = scene.physics.world.bounds;
+  return {
+    x: player.x, y: player.y, vx: body.velocity.x, vy: body.velocity.y,
+    rotation: player.rotation,
+    steps: worldSteps.get(scene) ?? 0,
+    body: { left: body.left, right: body.right, top: body.top, bottom: body.bottom, width: body.width, height: body.height },
+    camera: { x: camera.scrollX, y: camera.scrollY, width: camera.width, height: camera.height },
+    world: { width: world.width, height: world.height },
+  };
+}
+
 declare global {
   interface Window {
     lifecycleSnapshot(): LifecycleSnapshot;
+    playerSnapshot(): PlayerSnapshot | null;
+    advanceGameFrames(frameMs: number, frames: number): { dx: number; dy: number; steps: number };
   }
 }
+
+window.playerSnapshot = readPlayer;
+
+// Test-only: drive the actual engine with deterministic frame deltas while
+// the native loop sleeps, then resume it. Nothing is exposed in production.
+window.advanceGameFrames = (frameMs, frames) => {
+  const current = activeWorld();
+  const before = readPlayer();
+  if (!current || !before) throw new Error('No active player to advance.');
+  const { game, player, scene } = current;
+  game.loop.sleep();
+  try {
+    const now = performance.now();
+    for (let i = 1; i <= frames; i++) game.step(now + i * frameMs, frameMs);
+    return { dx: player.x - before.x, dy: player.y - before.y, steps: (worldSteps.get(scene) ?? 0) - before.steps };
+  } finally {
+    game.loop.wake();
+  }
+};
 
 window.lifecycleSnapshot = () => {
   const counts: Record<string, number> = {};

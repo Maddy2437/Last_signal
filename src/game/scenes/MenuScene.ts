@@ -33,7 +33,7 @@ export class MenuScene extends Phaser.Scene {
     const start = (): void => {
       if (transitioning) return;
       transitioning = true;
-      this.scene.start(SCENE_KEYS.development);
+      this.scene.start(SCENE_KEYS.world);
     };
 
     createSceneButton(this, 320, 242, 'START', start);

@@ -1,13 +1,13 @@
-import type { Scene } from 'phaser';
+import type { Scene, GameObjects } from 'phaser';
 
-/** Small Phaser-native button shared by the two temporary screens. */
+/** Small Phaser-native button shared by the menu and development world. */
 export function createSceneButton(
   scene: Scene,
   x: number,
   y: number,
   label: string,
   onActivate: () => void,
-): void {
+): { background: GameObjects.Rectangle; text: GameObjects.Text } {
   const background = scene.add.rectangle(x, y, 176, 36, 0x1b3026)
     .setStrokeStyle(1, 0x9fc59f)
     .setInteractive({ useHandCursor: true });
@@ -30,4 +30,5 @@ export function createSceneButton(
   background.on('pointerup', onActivate);
   // Phaser owns the display objects and their input events, and destroys
   // them when this scene shuts down.
+  return { background, text };
 }

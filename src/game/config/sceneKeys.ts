@@ -3,5 +3,5 @@ export const SCENE_KEYS = {
   boot: 'BootScene',
   preload: 'PreloadScene',
   menu: 'MenuScene',
-  development: 'DevelopmentScene',
+  world: 'WorldScene',
 } as const;
