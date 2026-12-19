@@ -21,8 +21,8 @@ export class FlashlightHud {
     this.warning = text(16, 128, 'battery-warning');
   }
 
-  update(flashlight: FlashlightSystem): void {
-    const status = 'F  FLASHLIGHT ' + (flashlight.on ? 'ON' : 'OFF');
+  update(flashlight: FlashlightSystem, radioOpen = false): void {
+    const status = (radioOpen ? 'FLASHLIGHT ' : 'F  FLASHLIGHT ') + (flashlight.on ? 'ON' : 'OFF');
     const displayed = flashlight.percentage > 0 && flashlight.percentage < 1 ? '<1' : Math.floor(flashlight.percentage);
     const level = 'BATTERY  ' + displayed + '%';
     const warning = flashlight.empty ? 'BATTERY EMPTY' : flashlight.low ? 'LOW BATTERY' : '';

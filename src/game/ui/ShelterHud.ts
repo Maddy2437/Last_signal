@@ -22,11 +22,11 @@ export class ShelterHud {
     this.detail = text(190, 'shelter-detail');
   }
 
-  update(state: ShelterSnapshot): void {
+  update(state: ShelterSnapshot, radioOpen = false): void {
     const status = state.ended ? 'SAFEHOUSE / ENDED' : state.inside ? 'SHELTER / PROTECTED' : 'SAFEHOUSE / OUTSIDE';
     const action = state.ended ? '' : !state.inside ? 'E  AT GARAGE (EAST)' :
       state.resting ? 'RESTING  ' + (Math.ceil(state.remainingMs / 100) / 10).toFixed(1) + 's' :
-      state.canRest ? 'R  REST  /  E EXIT' : 'FULL HP  /  E EXIT';
+      radioOpen ? 'RADIO / ESC CLOSE' : state.canRest ? 'R  REST  /  E EXIT' : 'FULL HP  /  E EXIT';
     const detail = state.message === 'REST COMPLETE' ? 'REST COMPLETE +' + Number(state.restored.toFixed(1)) + ' HP' :
       state.message || (state.resting ? 'SURVIVAL TIME ACTIVE' : state.inside ? 'WANDERER CANNOT ENTER' : '');
     if (this.status.text !== status) this.status.setText(status);

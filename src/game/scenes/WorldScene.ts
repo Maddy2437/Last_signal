@@ -1,4 +1,9 @@
 import * as Phaser from 'phaser';
+import { RadioSystem, type RadioSnapshot } from '@/game/systems/RadioSystem';
+import { Radio } from '@/game/objects/Radio';
+import { RadioHud } from '@/game/ui/RadioHud';
+import type { Interactable } from '@/game/objects/Interactable';
+import { RadioAudio, type RadioAudioSnapshot } from '@/game/audio/RadioAudio';
 import { SHELTER_CONFIG } from '@/game/config/shelterConfig';
 import { ShelterSystem, type ShelterSnapshot } from '@/game/systems/ShelterSystem';
 import { Shelter } from '@/game/objects/Shelter';
@@ -39,6 +44,8 @@ export class WorldScene extends Phaser.Scene {
   private dayNight?: DayNightSystem;
   private flashlight?: FlashlightSystem;
   private shelter?: ShelterSystem;
+  private radio?: RadioSystem;
+  private radioAudio?: RadioAudio;
 
   /** Read-only game-state boundary for future inventory consumers. */
   getInventorySnapshot(): InventorySnapshot | undefined {
@@ -67,6 +74,14 @@ export class WorldScene extends Phaser.Scene {
 
   getShelterSnapshot(): ShelterSnapshot | undefined {
     return this.shelter && this.survival ? this.shelter.snapshot(this.survival) : undefined;
+  }
+
+  getRadioSnapshot(): RadioSnapshot | undefined {
+    return this.radio?.snapshot();
+  }
+
+  getRadioAudioSnapshot(): RadioAudioSnapshot | undefined {
+    return this.radioAudio?.snapshot();
   }
 
   constructor() {
@@ -108,14 +123,19 @@ export class WorldScene extends Phaser.Scene {
     const shelter = new ShelterSystem();
     this.shelter = shelter;
     const shelterHud = new ShelterHud(this);
-    const refreshShelter = () => shelterHud.update(shelter.snapshot(survival));
+    const refreshShelter = () => shelterHud.update(shelter.snapshot(survival), this.radio?.isOpen ?? false);
     refreshShelter();
+    const radio = new RadioSystem();
+    this.radio = radio;
+    const radioAudio = new RadioAudio();
+    this.radioAudio = radioAudio;
+    const radioHud = new RadioHud(this);
     const attack = new EnemyAttackSystem(WANDERER_CONFIG);
     this.attack = attack;
     let playerTintUntil = 0;
     // Reject pickups behind solid footprints even if their centers are in range.
     const interactions = new InteractionSystem(INTERACTION_RADIUS, (from, to) =>
-      shelter.protected ? to === shelterObject : geometry.clear(from, to));
+      shelter.protected ? to === shelterObject || to === radioObject : geometry.clear(from, to));
     for (const placement of STREET_PICKUPS) {
       interactions.register(new ItemPickup(this, placement, inventory, flashlight));
     }
@@ -133,8 +153,33 @@ export class WorldScene extends Phaser.Scene {
       }
       lighting.follow(player.x, player.y, player.facingAngle);
       refreshShelter();
+      radioObject.updateVisibility();
+      if (!inside) {
+        radio.close();
+        radioAudio.silence();
+      }
+      refreshRadio();
     });
     interactions.register(shelterObject);
+    const radioObject = new Radio(this, radio, shelter, survival);
+    interactions.register(radioObject);
+    const isRadio = (object: Interactable) => object === radioObject;
+    const isRegularInteraction = (object: Interactable) => !isRadio(object);
+    let lastRadioMode = false;
+    const refreshRadio = (): void => {
+      const state = radio.snapshot();
+      radioHud.update(state, Boolean(interactions.nearest(player.body.center, isRadio)),
+        radioAudio.snapshot().status === 'unavailable');
+      radioAudio.update(state);
+      if (state.open !== lastRadioMode) {
+        lastRadioMode = state.open;
+        headerControls.setText(state.open ? 'RADIO MODE   ARROWS TUNE   F POWER   ENTER LOCK   ESC CLOSE' : regularControls);
+        button.text.setText(state.open ? 'CLOSE RADIO' : 'MENU / ESC');
+        hud.setRadioMode(state.open);
+        refreshShelter();
+        flashlightHud.update(flashlight, state.open);
+      }
+    };
     // Phaser 3.90 processes the pending DOM event queue on every keyboard
     // event, but clears it only at POST_STEP. A fast E tap followed by R/F
     // between frames can replay the same keydown after its keyup. Ignore
@@ -147,21 +192,64 @@ export class WorldScene extends Phaser.Scene {
       return true;
     };
     const tryInteract = (_key: Phaser.Input.Keyboard.Key, event: KeyboardEvent): void => {
-      if (leaving || !survival.alive || !acceptPress(event)) return;
-      const result = interactions.interact(player.body.center);
+      if (!acceptPress(event) || leaving || !survival.alive || radio.isOpen) return;
+      const result = interactions.interact(player.body.center, isRegularInteraction);
       if (result) {
         if (result.status === 'success') {
           hud.updateInventory(inventory.snapshot());
           flashlightHud.update(flashlight);
         }
         hud.showFeedback(result, this.time.now);
-        hud.updateTarget(interactions.nearest(player.body.center));
+        hud.updateTarget(interactions.nearest(player.body.center, isRegularInteraction));
       }
     };
     interactKey.on('down', tryInteract);
+    const radioKey = keyboard.addKey('Q', false);
+    const tryRadio = (_key: Phaser.Input.Keyboard.Key, event: KeyboardEvent): void => {
+      if (!acceptPress(event) || leaving || !survival.alive || radio.isOpen) return;
+      const result = interactions.interact(player.body.center, isRadio);
+      if (result?.status === 'success') {
+        player.setVelocity(0, 0);
+        hud.updateTarget(undefined);
+        hud.clearFeedback();
+        refreshRadio();
+      } else if (result) hud.showFeedback(result, this.time.now);
+    };
+    radioKey.on('down', tryRadio);
+    // Taps tune one step. Intentional holds scan at a capped cadence, not
+    // the OS repeat rate; keys held before opening never begin a scan.
+    let tuningHold: { direction: -1 | 1; remainingMs: number } | undefined;
+    const tuneBindings = ([-1, 1] as const).map(direction => {
+      const key = keyboard.addKey(direction < 0 ? 'LEFT' : 'RIGHT', false);
+      const tune = (_key: Phaser.Input.Keyboard.Key, event: KeyboardEvent): void => {
+        if (!acceptPress(event) || leaving || !survival.alive || !radio.isOpen) return;
+        if (!radio.snapshot().powered) return;
+        radio.tune(direction);
+        tuningHold = { direction, remainingMs: 350 };
+        refreshRadio();
+      };
+      key.on('down', tune);
+      return { key, tune, direction };
+    });
+    const advanceTuning = (delta: number): void => {
+      if (!tuningHold) return;
+      const active = tuneBindings.find(binding => binding.direction === tuningHold?.direction);
+      if (!radio.isOpen || !radio.snapshot().powered || !active?.key.isDown ||
+          tuneBindings.some(binding => binding !== active && binding.key.isDown)) {
+        tuningHold = undefined;
+        return;
+      }
+      // At most one step per update; no burst after a huge simulation delta.
+      tuningHold.remainingMs -= delta;
+      if (tuningHold.remainingMs <= 0) {
+        radio.tune(tuningHold.direction);
+        tuningHold.remainingMs = Math.max(1, 90 + tuningHold.remainingMs);
+        if (delta > 90) tuningHold.remainingMs = 90;
+      }
+    };
     const restKey = keyboard.addKey('R', false);
     const tryRest = (_key: Phaser.Input.Keyboard.Key, event: KeyboardEvent): void => {
-      if (leaving || !survival.alive || !acceptPress(event)) return;
+      if (!acceptPress(event) || leaving || !survival.alive || radio.isOpen) return;
       const result = shelter.startRest(survival);
       refreshShelter();
       hud.showFeedback(result, this.time.now);
@@ -169,7 +257,14 @@ export class WorldScene extends Phaser.Scene {
     restKey.on('down', tryRest);
     const flashlightKey = keyboard.addKey('F', false);
     const toggleFlashlight = (_key: Phaser.Input.Keyboard.Key, event: KeyboardEvent): void => {
-      if (leaving || !survival.alive || !acceptPress(event)) return;
+      if (!acceptPress(event) || leaving || !survival.alive) return;
+      if (radio.isOpen) {
+        tuningHold = undefined;
+        radio.togglePower();
+        radioAudio.powerChanged(radio.snapshot());
+        refreshRadio();
+        return;
+      }
       flashlight.toggle();
       lighting.update(dayNight.nightFactor, flashlight.on);
       lighting.follow(player.x, player.y, player.facingAngle);
@@ -181,7 +276,7 @@ export class WorldScene extends Phaser.Scene {
     const useBindings = ITEM_IDS.map(id => {
       const key = keyboard.addKey(numberCodes[ITEM_DEFINITIONS[id].useKey], false);
       const use = (_key: Phaser.Input.Keyboard.Key, event: KeyboardEvent): void => {
-        if (leaving || !survival.alive || !acceptPress(event)) return;
+        if (!acceptPress(event) || leaving || !survival.alive || radio.isOpen) return;
         const result = consumeResource(inventory, survival, id);
         if (result.status === 'success') {
           hud.updateInventory(inventory.snapshot());
@@ -198,7 +293,7 @@ export class WorldScene extends Phaser.Scene {
       const position = player.body.center;
       lighting.follow(player.x, player.y, player.facingAngle);
       if (!shelter.protected) noise.observe(simulationTime, position, movementMode, Math.hypot(position.x-beforeMovement.x, position.y-beforeMovement.y));
-      hud.updateTarget(interactions.nearest(position));
+      hud.updateTarget(radio.isOpen ? undefined : interactions.nearest(position, isRegularInteraction));
       hud.updateFeedback(this.time.now);
     };
     this.events.on(Phaser.Scenes.Events.POST_UPDATE, updateInteractions);
@@ -212,6 +307,14 @@ export class WorldScene extends Phaser.Scene {
 
     const back = (): void => {
       if (leaving) return;
+      if (radio.isOpen) {
+        tuningHold = undefined;
+        radio.close();
+        radioAudio.silence();
+        refreshRadio();
+        hud.updateTarget(interactions.nearest(player.body.center, isRegularInteraction));
+        return;
+      }
       leaving = true;
       player.setVelocity(0, 0);
       wanderer.stopMovement();
@@ -221,7 +324,11 @@ export class WorldScene extends Phaser.Scene {
       shelter.endRun();
       this.scene.start(SCENE_KEYS.menu);
     };
-    keyboard.on('keydown-ESC', back);
+    const escapeKey = keyboard.addKey('ESC', false);
+    const tryEscape = (_key: Phaser.Input.Keyboard.Key, event: KeyboardEvent): void => {
+      if (acceptPress(event)) back();
+    };
+    escapeKey.on('down', tryEscape);
     const restart = (): void => {
       if (leaving || survival.alive) return;
       leaving = true;
@@ -229,7 +336,11 @@ export class WorldScene extends Phaser.Scene {
     };
     const restartKey = keyboard.addKey('ENTER', false);
     const tryRestart = (_key: Phaser.Input.Keyboard.Key, event: KeyboardEvent): void => {
-      if (acceptPress(event)) restart();
+      if (!acceptPress(event) || leaving) return;
+      if (radio.isOpen && survival.alive) {
+        radio.lock();
+        refreshRadio();
+      } else restart();
     };
     restartKey.on('down', tryRestart);
 
@@ -239,6 +350,10 @@ export class WorldScene extends Phaser.Scene {
       dayNight.pause();
       flashlight.pause();
       shelter.endRun();
+      radio.endRun();
+      radioAudio.dispose();
+      radioObject.updateVisibility();
+      refreshRadio();
       refreshShelter();
       lighting.update(dayNight.nightFactor, false);
       flashlightHud.update(flashlight);
@@ -261,7 +376,10 @@ export class WorldScene extends Phaser.Scene {
       simulationTime += activeMs;
       dayNight.advance(activeMs);
       flashlight.advance(activeMs);
-      flashlightHud.update(flashlight);
+      radio.advance(activeMs);
+      if (survival.alive) advanceTuning(activeMs);
+      refreshRadio();
+      flashlightHud.update(flashlight, radio.isOpen);
       const darkness = dayNight.nightFactor;
       lighting.update(darkness, flashlight.on);
       timeHud.update(dayNight.minuteOfDay, dayNight.phase);
@@ -271,7 +389,7 @@ export class WorldScene extends Phaser.Scene {
         return;
       }
       beforeMovement = { x: player.body.center.x, y: player.body.center.y };
-      movementMode = shelter.protected ? 'still' : player.updateMovement();
+      movementMode = shelter.protected || radio.isOpen ? 'still' : player.updateMovement();
       wanderer.updateBehaviour(delta, beforeMovement, noise.recent(simulationTime), simulationTime, darkness, shelter.protected);
       const enemy = wanderer.snapshot();
       const result = attack.step(simulationTime, { state: enemy.state, enemy: enemy.position,
@@ -299,7 +417,8 @@ export class WorldScene extends Phaser.Scene {
     this.add.text(12, 7, 'ABANDONED STREET', {
       color: '#c0d2ba', fontFamily: 'monospace', fontSize: '10px', fontStyle: 'bold',
     }).setScrollFactor(0).setDepth(11);
-    this.add.text(12, 20, 'WASD / ARROWS  MOVE   SHIFT  SPRINT   E  INTERACT   F  LIGHT', {
+    const regularControls = 'WASD / ARROWS  MOVE   SHIFT  SPRINT   E  INTERACT   F  LIGHT';
+    const headerControls = this.add.text(12, 20, regularControls, {
       color: '#9bada1', fontFamily: 'monospace', fontSize: '10px',
     }).setScrollFactor(0).setDepth(11);
     const button = createSceneButton(this, 548, 19, 'MENU / ESC', back);
@@ -312,6 +431,13 @@ export class WorldScene extends Phaser.Scene {
       interactKey.off('down', tryInteract);
       flashlightKey.off('down', toggleFlashlight);
       restKey.off('down', tryRest);
+      radioKey.off('down', tryRadio);
+      for (const { key, tune } of tuneBindings) key.off('down', tune);
+      escapeKey.off('down', tryEscape);
+      radio.endRun();
+      radioAudio.dispose();
+      this.radio = undefined;
+      this.radioAudio = undefined;
       restartKey.off('down', tryRestart);
       for (const { key, use } of useBindings) key.off('down', use);
       interactions.clear();
@@ -326,7 +452,6 @@ export class WorldScene extends Phaser.Scene {
       shelter.endRun();
       this.shelter = undefined;
       this.wanderer = undefined;
-      keyboard.off('keydown-ESC', back);
       this.events.off(Phaser.Scenes.Events.SHUTDOWN, detach);
       this.events.off(Phaser.Scenes.Events.DESTROY, detach);
     };

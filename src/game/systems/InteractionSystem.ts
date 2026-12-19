@@ -21,11 +21,11 @@ export class InteractionSystem {
     this.objects.delete(id);
   }
 
-  nearest(from: WorldPoint): Interactable | undefined {
+  nearest(from: WorldPoint, accepts: (object: Interactable) => boolean = () => true): Interactable | undefined {
     let closest: Interactable | undefined;
     let best = this.radiusSquared;
     for (const object of this.objects.values()) {
-      if (!object.available) continue;
+      if (!object.available || !accepts(object)) continue;
       const dx = from.x - object.x;
       const dy = from.y - object.y;
       const distance = dx * dx + dy * dy;
@@ -38,9 +38,9 @@ export class InteractionSystem {
     return closest;
   }
 
-  interact(from: WorldPoint): InteractionResult | undefined {
+  interact(from: WorldPoint, accepts?: (object: Interactable) => boolean): InteractionResult | undefined {
     // Re-query at activation rather than trusting a potentially stale UI target.
-    const target = this.nearest(from);
+    const target = this.nearest(from, accepts);
     if (!target) return undefined;
     const result = target.interact();
     if (!target.available) this.unregister(target.id);

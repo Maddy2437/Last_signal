@@ -15,6 +15,8 @@ export class InteractionHud {
   private readonly feedbackText: GameObjects.Text;
   private readonly summary: GameObjects.Text;
   private readonly quantities: GameObjects.Text[];
+  private readonly controls: GameObjects.Text;
+  private readonly useText: string;
   private target?: Interactable;
   private feedbackUntil = 0;
 
@@ -43,13 +45,19 @@ export class InteractionHud {
         .setName('inventory-count:' + id).setOrigin(0, 0.5).setScrollFactor(0).setDepth(12);
     });
     this.updateInventory(inventory);
-    scene.add.text(340, 342, ITEM_IDS.map(id => {
+    this.useText = ITEM_IDS.map(id => {
       const item = ITEM_DEFINITIONS[id];
       return item.useKey + ' ' + item.shortName.toUpperCase();
-    }).join('   ') + '   USE', FONT)
+    }).join('   ') + '   USE';
+    this.controls = scene.add.text(340, 342, this.useText, FONT)
       .setScrollFactor(0).setOrigin(0, 0.5).setDepth(12);
     scene.add.rectangle(334, 331, 298, 23, 0x101713, 0.96)
       .setOrigin(0).setStrokeStyle(1, 0x526658).setScrollFactor(0).setDepth(11);
+  }
+
+  setRadioMode(open: boolean): void {
+    const value = open ? 'RADIO MODE / ESC TO USE PACK' : this.useText;
+    if (this.controls.text !== value) this.controls.setText(value);
   }
 
   updateInventory(inventory: InventorySnapshot): void {

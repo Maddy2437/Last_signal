@@ -286,6 +286,31 @@ function readShelter() {
 }
 export type ShelterBrowserSnapshot = NonNullable<ReturnType<typeof readShelter>>;
 
+function readRadio() {
+  const current = activeWorld();
+  if (!current || !(current.scene instanceof WorldScene)) return null;
+  const state = current.scene.getRadioSnapshot();
+  const audio = current.scene.getRadioAudioSnapshot();
+  if (!state || !audio) return null;
+  const children = current.scene.children;
+  const text = (name: string) => {
+    const object = children.getByName(name);
+    return object instanceof Phaser.GameObjects.Text && object.visible ? object.text : null;
+  };
+  const visible = (name: string): boolean => {
+    const obj = children.getByName(name);
+    return (obj instanceof Phaser.GameObjects.Graphics || obj instanceof Phaser.GameObjects.Rectangle) && obj.visible;
+  };
+  return { ...state, audio, hudVisible: visible('radio-hud'), objectVisible: visible('safehouse-radio'),
+    objectCount: children.list.filter(obj => obj.name === 'safehouse-radio').length,
+    hudCount: children.list.filter(obj => obj.name === 'radio-hud').length,
+    totalObjects: children.length, prompt: text('radio-prompt'), clue: text('radio-clue'),
+    powerText: text('radio-power'), frequencyText: text('radio-frequency'), signalText: text('radio-signal'),
+    statusText: text('radio-status'), titleText: text('radio-title'), messageText: text('radio-message'),
+    progressText: text('radio-progress') };
+}
+export type RadioBrowserSnapshot = NonNullable<ReturnType<typeof readRadio>>;
+
 declare global {
   interface Window {
     lifecycleSnapshot(): LifecycleSnapshot;
@@ -296,6 +321,7 @@ declare global {
     timeSnapshot(): TimeBrowserSnapshot | null;
     flashlightSnapshot(): FlashlightBrowserSnapshot | null;
     shelterSnapshot(): ShelterBrowserSnapshot | null;
+    radioSnapshot(): RadioBrowserSnapshot | null;
     placeWandererForShelterTest(position: Point): void;
     flashlightTextureSamples(): { litFront: number; offFront: number; litBehind: number; offBehind: number;
       litBeyond: number; offBeyond: number; litOutsideAngle: number; offOutsideAngle: number };
@@ -314,6 +340,7 @@ window.enemySnapshot = readEnemy;
 window.timeSnapshot = readTime;
 window.flashlightSnapshot = readFlashlight;
 window.shelterSnapshot = readShelter;
+window.radioSnapshot = readRadio;
 window.placeWandererForShelterTest = position => {
   const current = activeWorld();
   const enemy = current?.scene.children.getByName('wanderer');
