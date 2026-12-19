@@ -1,3 +1,4 @@
+import { AudioMixer } from './AudioMixer';
 import type { RadioSnapshot } from '@/game/systems/RadioSystem';
 
 export interface RadioAudioSnapshot {
@@ -11,7 +12,8 @@ export interface RadioAudioSnapshot {
 /** Optional scene-local Web Audio graph; no downloaded samples or speech.
  * Audio is feedback only and cannot affect simulation or discovery. */
 export class RadioAudio {
-  private context?: AudioContext;
+  constructor(private readonly mixer: AudioMixer) {}
+  private get context(): AudioContext | undefined { return this.mixer.context; }
   private noise?: AudioBufferSourceNode;
   private gain?: GainNode;
   private filter?: BiquadFilterNode;
@@ -23,14 +25,7 @@ export class RadioAudio {
 
   private ensureContext(): AudioContext | undefined {
     if (this.unavailable || this.disposed) return undefined;
-    if (this.context) return this.context;
-    try {
-      this.context = new AudioContext();
-      return this.context;
-    } catch {
-      this.unavailable = true;
-      return undefined;
-    }
+    return this.mixer.ensure();
   }
 
   /** Only called directly from an accepted power-key user gesture. */
@@ -70,7 +65,7 @@ export class RadioAudio {
     filter.Q.value = 0.65;
     const gain = context.createGain();
     gain.gain.value = 0;
-    noise.connect(filter).connect(gain).connect(context.destination);
+    noise.connect(filter).connect(gain).connect(this.mixer.master!);
     this.noise = noise;
     this.filter = filter;
     this.gain = gain;
@@ -78,6 +73,7 @@ export class RadioAudio {
   }
 
   private click(context: AudioContext, on: boolean): void {
+    if (this.clicks.size >= 4) return;
     const oscillator = context.createOscillator();
     const gain = context.createGain();
     const now = context.currentTime;
@@ -86,7 +82,7 @@ export class RadioAudio {
     oscillator.frequency.exponentialRampToValueAtTime(on ? 180 : 100, now + 0.055);
     gain.gain.setValueAtTime(0.07, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
-    oscillator.connect(gain).connect(context.destination);
+    oscillator.connect(gain).connect(this.mixer.master!);
     this.clicks.add(oscillator);
     oscillator.onended = () => {
       oscillator.disconnect();
@@ -133,15 +129,14 @@ export class RadioAudio {
   }
 
   snapshot(): RadioAudioSnapshot {
-    return { status: this.unavailable ? 'unavailable' : this.context?.state === 'running' ? 'running' : 'idle',
-      contextState: this.context?.state ?? null, noiseActive: Boolean(this.noise), noiseGain: this.level,
+    return { status: this.unavailable || this.mixer.unavailable ? 'unavailable' : !this.disposed && this.context?.state === 'running' ? 'running' : 'idle',
+      contextState: this.disposed ? null : this.context?.state ?? null, noiseActive: Boolean(this.noise), noiseGain: this.level,
       clickCount: this.clickCount };
   }
 
   dispose(): void {
     this.disposed = true;
     this.silence();
-    if (this.context && this.context.state !== 'closed') void this.context.close().catch(() => {});
-    this.context = undefined;
+
   }
 }

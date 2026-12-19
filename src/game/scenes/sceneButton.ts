@@ -7,14 +7,15 @@ export function createSceneButton(
   y: number,
   label: string,
   onActivate: () => void,
+  width = 176, height = 36,
 ): { background: GameObjects.Rectangle; text: GameObjects.Text } {
-  const background = scene.add.rectangle(x, y, 176, 36, 0x1b3026)
-    .setStrokeStyle(1, 0x9fc59f)
+  const background = scene.add.rectangle(x, y, width, height, 0x1b3026)
+    .setStrokeStyle(1, 0x70897f)
     .setInteractive({ useHandCursor: true });
 
   const text = scene.add.text(x, y, label, {
     fontFamily: 'monospace',
-    fontSize: '14px',
+    fontSize: height < 30 ? '11px' : '13px',
     fontStyle: 'bold',
     color: '#d8f0d8',
   }).setOrigin(0.5);

@@ -23,7 +23,7 @@ export function createGameConfig(parent: HTMLElement): Phaser.Types.Core.GameCon
     roundPixels: true,
     autoFocus: false,
     banner: false,
-    // Radio uses an optional gesture-created Web Audio graph; no Phaser audio assets.
+    // Scenes use an optional gesture-created Web Audio mixer; no Phaser audio assets.
     audio: { noAudio: true },
     scale: {
       mode: Phaser.Scale.FIT,

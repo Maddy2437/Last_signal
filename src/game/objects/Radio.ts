@@ -18,6 +18,8 @@ export class Radio implements Interactable {
     private readonly survival: SurvivalReadout) {
     const { x, y } = this;
     this.art = scene.add.graphics().setName('safehouse-radio').setDepth(4).setVisible(false);
+    this.art.fillStyle(0x40382d).fillRect(x - 11, y - 9, 23, 20);
+    this.art.fillStyle(0x74634a).fillRect(x - 10, y - 9, 21, 1);
     this.art.fillStyle(0x111a16).fillRect(x - 9, y - 7, 18, 15);
     this.art.lineStyle(1, 0xa39c77).strokeRect(x - 9, y - 7, 18, 15);
     this.art.fillStyle(0x4b6550).fillRect(x - 6, y - 4, 8, 4);

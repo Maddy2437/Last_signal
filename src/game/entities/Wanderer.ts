@@ -5,25 +5,9 @@ import { EnemyPerceptionSystem } from '@/game/systems/EnemyPerceptionSystem';
 import type { SoundEvent } from '@/game/systems/PlayerNoiseSystem';
 import { localRoute, type ObstacleGeometry } from '@/game/world/ObstacleGeometry';
 
-const TEXTURE = 'day7-wanderer-placeholder';
-const distance = (a: Point, b: Point) => Math.hypot(a.x-b.x, a.y-b.y);
+import { ActorAnimator, ensureActorArt } from './ActorArt';
 
-function ensureTexture(scene: Phaser.Scene): string {
-  if (scene.textures.exists(TEXTURE)) return TEXTURE;
-  const art = scene.make.graphics({ x: 0, y: 0 }, false);
-  // Original top-down silhouette, muted rust coat and pale head, facing up.
-  art.fillStyle(0x0b100e, 0.9).fillCircle(12, 12, 11);
-  art.fillStyle(0x332823).fillRect(5, 8, 14, 12);
-  art.fillStyle(0x78604f).fillRect(5, 9, 14, 7);
-  art.fillStyle(0x9b7b64).fillRect(3, 9, 4, 7).fillRect(17, 10, 4, 7);
-  art.fillStyle(0x4e4038).fillRect(8, 16, 8, 4);
-  art.fillStyle(0xb4b2a0).fillRect(9, 4, 6, 7);
-  art.fillStyle(0x53534b).fillRect(9, 4, 6, 2);
-  art.fillStyle(0xc79d66).fillRect(10, 2, 4, 2);
-  art.generateTexture(TEXTURE, 24, 24);
-  art.destroy();
-  return TEXTURE;
-}
+const distance = (a: Point, b: Point) => Math.hypot(a.x-b.x, a.y-b.y);
 
 export interface WandererSnapshot extends EnemyAISnapshot {
   readonly position: Point;
@@ -39,6 +23,10 @@ export interface WandererSnapshot extends EnemyAISnapshot {
 
 /** Phaser sprite owns motion; pure systems own perception and decisions. */
 export class Wanderer extends Phaser.Physics.Arcade.Sprite {
+  private readonly animator = new ActorAnimator('wanderer');
+  animate(delta: number, moving: boolean, attacking: boolean): void {
+    this.animator.update(this, attacking ? 'attack' : !moving ? 'idle' : this.decision.state === 'CHASE' ? 'sprint' : 'walk', delta);
+  }
   declare body: Phaser.Physics.Arcade.Body;
   private readonly ai: EnemyAISystem;
   private readonly perception: EnemyPerceptionSystem;
@@ -61,7 +49,7 @@ export class Wanderer extends Phaser.Physics.Arcade.Sprite {
   constructor(scene: Phaser.Scene, private readonly geometry: ObstacleGeometry,
     private readonly config: EnemyConfig = WANDERER_CONFIG) {
     const spawn = config.patrol[0];
-    super(scene, spawn.x, spawn.y, ensureTexture(scene));
+    super(scene, spawn.x, spawn.y, ensureActorArt(scene, 'wanderer'));
     scene.add.existing(this);
     scene.physics.add.existing(this);
     this.ai = new EnemyAISystem(config);

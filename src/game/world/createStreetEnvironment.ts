@@ -2,7 +2,7 @@ import type { Scene, GameObjects } from 'phaser';
 import { WORLD_CONFIG } from '@/game/config/worldConfig';
 import { STREET_LAYOUT, type StreetObstacle } from '@/game/config/streetLayout';
 
-const TEXTURE_KEY = 'day4-abandoned-street';
+const TEXTURE_KEY = 'abandoned-street-release';
 type Graphics = GameObjects.Graphics;
 type Building = (typeof STREET_LAYOUT.buildings)[number];
 
@@ -12,7 +12,9 @@ function rect(g: Graphics, color: number, x: number, y: number, w: number, h: nu
 
 // Repeatable details; no per-frame random work or external assets.
 function noise(seed: number): number {
-  return ((Math.imul(seed + 1, 1664525) + 1013904223) >>> 0) / 4294967296;
+  let n = Math.imul(seed ^ 0x6d2b79f5, 0x45d9f3b);
+  n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
 }
 
 function paintGround(g: Graphics): void {
@@ -40,6 +42,21 @@ function paintGround(g: Graphics): void {
     const curb = y < road.y ? y + h - 5 : y;
     rect(g, 0x606663, 0, curb, width, 2);
     rect(g, 0x333a39, 0, curb + 2, width, 3);
+  }
+  // Patchwork asphalt, worn parallel tire tracks, puddles at the gutters.
+  for (let i = 0; i < 900; i++) {
+    const x = Math.floor(noise(i * 137 + 5) * width);
+    const y = road.y + 5 + Math.floor(noise(i * 241 + 17) * (road.height - 10));
+    rect(g, i % 3 === 0 ? 0x52605b : 0x20282d, x, y, 1 + i % 4, 1, 0.26);
+  }
+  for (const [x, y, w] of [[54, 320, 42], [247, 410, 37], [567, 302, 61], [703, 419, 32], [1044, 290, 50], [1178, 421, 43]]) {
+    rect(g, 0x202c33, x, y, w, 5, 0.9);
+    rect(g, 0x293a42, x + 4, y + 1, w - 8, 3);
+    rect(g, 0x536168, x + 6, y + 1, w / 3, 1, 0.55);
+  }
+  for (const x of [82, 368, 599, 925, 1192]) {
+    rect(g, 0x1c262a, x, 327, 49, 3, 0.32);
+    rect(g, 0x1c262a, x + 7, 344, 48, 2, 0.32);
   }
   // Faded center-line paint, storm drains, isolated surface repairs.
   for (let x = 20; x < width; x += 96) {
@@ -103,13 +120,28 @@ function paintBuilding(g: Graphics, building: Building): void {
       rect(g, 0x222e32, x + 87, roofY + 75, 44, 3, 0.6);
     }
   }
+  // Surface wear, tar repairs and rust around rooftop equipment.
+  for (let i = 0; i < Math.floor(w * h / 330); i++) {
+    const rx = x + 12 + Math.floor(noise(i * 173 + x) * (w - 28));
+    const ry = roofY + 10 + Math.floor(noise(i * 251 + y) * (roofH - 22));
+    rect(g, i % 3 === 0 ? 0x62706e : 0x17292e, rx, ry, 2 + i % 5, 1 + i % 2, 0.26);
+  }
+  rect(g, 0x1b292e, x + w - 36, roofY + roofH - 35, 20, 17);
+  rect(g, 0x565d58, x + w - 37, roofY + roofH - 36, 17, 13);
+  for (let i = 0; i < 5; i++) rect(g, 0x303d3d, x + w - 35 + i * 3, roofY + roofH - 34, 1, 8);
   // Dark street-facing wall with boarded windows and recessed entry.
   rect(g, 0x28353a, x + 2, front + 1, w - 4, 16);
   rect(g, 0x4a575a, x + 2, front + 1, w - 4, 2);
   for (let i = 18; i < w - 29; i += 34) {
     rect(g, 0x121c20, x + i, front + 5, 22, 9);
-    rect(g, 0x4e5146, x + i + 2, front + 7, 18, 2);
-    rect(g, 0x383e38, x + i + 2, front + 11, 18, 2);
+    if ((i + x) % 3 === 0) {
+      rect(g, 0x4e5146, x + i + 2, front + 7, 18, 2);
+      rect(g, 0x383e38, x + i + 2, front + 11, 18, 2);
+    } else {
+      rect(g, 0x526169, x + i + 1, front + 6, 19, 1, 0.7);
+      rect(g, 0x344950, x + i + 9, front + 6, 1, 6);
+      g.lineStyle(1, 0x657273, 0.6).lineBetween(x + i + 2, front + 7, x + i + 8, front + 12);
+    }
   }
   const door = x + Math.floor(w / 2) - 11;
   rect(g, 0x131d20, door - 2, front + 3, 26, 14);
@@ -148,6 +180,10 @@ function paintProp(g: Graphics, prop: StreetObstacle): void {
     rect(g, 0x7e514d, x + w - 5, y + h - 12, 3, 5);
     rect(g, 0x89715b, x + 10, y + 4, 6, 2, 0.8);
     rect(g, 0x222a2c, x + 23, y + 9, 1, 9);
+    rect(g, 0x9a8b76, x + w - 26, y + h - 5, 9, 1, 0.45);
+    rect(g, 0x353b39, x + 32, y + 9, w - 50, 1, 0.65);
+    rect(g, 0x6c5347, x + 6, y + h - 6, 8, 2, 0.8);
+    g.lineStyle(1, 0x708084, 0.5).lineBetween(x + 20, y + 7, x + 28, y + h - 7);
   } else if (kind === 'rubble') {
     rect(g, 0x313938, x, y, w, h);
     for (let i = 0; i < 6; i++) {
@@ -173,12 +209,23 @@ function paintProp(g: Graphics, prop: StreetObstacle): void {
 
 function paintDetail(g: Graphics): void {
   // Low, non-solid weeds and litter occupy mainly curbs and rear yards.
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 125; i++) {
     const x = 8 + Math.floor(noise(i * 193 + 7) * (WORLD_CONFIG.width - 16));
     const y = [18, 226, 285, 434, 490, 697][i % 6] + i % 4;
     rect(g, 0x394940, x, y, 6, 2);
     rect(g, 0x52604a, x + 2, y - 3, 2, 5);
     rect(g, 0x475744, x + 5, y - 1, 1, 3);
+  }
+  // Evacuation stencil, discarded paper and baggage: purely decorative.
+  for (const x of [168, 686, 1002]) {
+    rect(g, 0x8a8870, x, 274, 17, 2, 0.46);
+    g.fillStyle(0x8a8870, 0.46).fillTriangle(x + 19, 275, x + 12, 270, x + 12, 280);
+    rect(g, 0x353d3b, x + 2, 274, 3, 2);
+  }
+  for (const [x, y] of [[211, 261], [604, 456], [982, 270]]) {
+    rect(g, 0x252d2c, x, y, 9, 6);
+    rect(g, 0x6d6853, x + 1, y + 1, 7, 4);
+    rect(g, 0x9a9278, x + 3, y, 3, 1);
   }
   for (const [x, y] of [[220, 263], [319, 416], [499, 249], [694, 464], [785, 290], [952, 274], [1010, 450], [1207, 358]]) {
     rect(g, 0x777970, x, y, 5, 3);

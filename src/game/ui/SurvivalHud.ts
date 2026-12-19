@@ -61,7 +61,7 @@ export class SurvivalHud {
     }
     const hunger = state.isCritical('hunger');
     const thirst = state.isCritical('thirst');
-    const warning = !state.alive ? '' : hunger && thirst ? 'LOW HUNGER / THIRST' :
+    const warning = !state.alive ? '' : state.value('health') <= 20 ? 'CRITICAL HEALTH' : hunger && thirst ? 'LOW HUNGER / THIRST' :
       hunger ? 'LOW HUNGER' : thirst ? 'LOW THIRST' : '';
     if (this.warning.text !== warning) this.warning.setText(warning);
     this.warning.setVisible(warning.length > 0);
@@ -85,14 +85,14 @@ export class SurvivalHud {
     if (this.ended) return;
     this.ended = true;
     const { scene } = this;
-    scene.add.rectangle(0, 0, 640, 360, 0x080c0a, 0.82)
+    scene.add.rectangle(0, 0, 640, 360, 0x080d12, 0.88)
       .setOrigin(0).setScrollFactor(0).setDepth(30).setInteractive();
-    scene.add.rectangle(320, 180, 430, 218, 0x101713, 1)
+    scene.add.rectangle(320, 180, 430, 218, 0x172127, 1)
       .setStrokeStyle(1, 0x687e6d).setScrollFactor(0).setDepth(31);
     scene.add.text(320, 130, 'RUN ENDED', {
       ...FONT, fontSize: '23px', fontStyle: 'bold', color: '#d0aaa0',
     }).setName('game-over-title').setOrigin(0.5).setScrollFactor(0).setDepth(32);
-    scene.add.text(320, 164, 'Health reached zero. Restart or load a checkpoint.', {
+    scene.add.text(320, 164, canLoad ? 'Health reached zero. Restart or load a checkpoint.' : 'Health reached zero. No checkpoint available.', {
       ...FONT, fontSize: '11px', color: '#b9c4b7',
     }).setOrigin(0.5).setScrollFactor(0).setDepth(32);
     const buttons = [

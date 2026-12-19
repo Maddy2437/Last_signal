@@ -1,3 +1,6 @@
+import { AudioMixer } from '@/game/audio/AudioMixer';
+import { readAudioPreferences, writeAudioPreferences } from '@/game/audio/AudioPreferences';
+import { StreetLights } from '@/game/world/StreetLights';
 import { SaveSystem } from '@/game/systems/SaveSystem';
 import { validateSave } from '@/game/save/saveValidation';
 import { captureGameSave } from '@/game/save/GameStateSerializer';
@@ -54,6 +57,8 @@ export class WorldScene extends Phaser.Scene {
   private shelter?: ShelterSystem;
   private radio?: RadioSystem;
   private radioAudio?: RadioAudio;
+  private audioMixer?: AudioMixer;
+  getAudioSnapshot() { return this.audioMixer?.snapshot(); }
   private simulationTime = 0;
   getPlayTimeSeconds(): number { return this.simulationTime / 1000; }
 
@@ -133,12 +138,18 @@ export class WorldScene extends Phaser.Scene {
     const flashlightHud = new FlashlightHud(this);
     flashlightHud.update(flashlight);
     const lighting = new AmbientLighting(this, spawn.x, spawn.y);
+    const streetLights = new StreetLights(this);
     const timeHud = new TimeHud(this);
     timeHud.update(dayNight.minuteOfDay, dayNight.phase);
     createStreetCollisions(this, player, wanderer);
     const noise = new PlayerNoiseSystem();
     this.simulationTime = (saved?.playTimeSeconds ?? 0) * 1000;
     let movementMode: MovementMode = 'still';
+    let activeDelta = 0;
+    let enemyBefore = { x: wanderer.x, y: wanderer.y };
+    let lastAttack = false;
+    let enemyChasing = false;
+    let wasResting = false;
     let beforeMovement = { x: player.body.center.x, y: player.body.center.y };
 
     let leaving = false;
@@ -153,7 +164,15 @@ export class WorldScene extends Phaser.Scene {
     refreshShelter();
     const radio = new RadioSystem(RADIO_CONFIG, saved?.radio);
     this.radio = radio;
-    const radioAudio = new RadioAudio();
+    const mixer = new AudioMixer(true);
+    this.audioMixer = mixer;
+    let preferences = readAudioPreferences();
+    const worldAudioKeys = /^(Key[WASDEQRFGM]|Arrow(Up|Down|Left|Right)|Shift(Left|Right)|Digit[123])$/;
+    const startAudio = (event: KeyboardEvent) => {
+      if (event.isTrusted && !event.repeat && !leaving && survival.alive && worldAudioKeys.test(event.code)) mixer.ensure();
+    };
+    keyboard.on('keydown', startAudio);
+    const radioAudio = new RadioAudio(mixer);
     this.radioAudio = radioAudio;
     const radioHud = new RadioHud(this);
     const attack = new EnemyAttackSystem(WANDERER_CONFIG);
@@ -179,6 +198,7 @@ export class WorldScene extends Phaser.Scene {
       const position = inside ? SHELTER_CONFIG.interior : SHELTER_CONFIG.entrance;
       player.moveToShelter(position.x, position.y, inside);
       movementMode = 'still';
+      mixer.cue('switch');
       beforeMovement = { ...position };
       if (inside) {
         attack.cancelCurrent();
@@ -229,6 +249,7 @@ export class WorldScene extends Phaser.Scene {
       const result = interactions.interact(player.body.center, isRegularInteraction);
       if (result) {
         if (result.status === 'success') {
+          if (!result.message.includes('SAFEHOUSE') && !result.message.includes('left safehouse')) mixer.cue('pickup');
           hud.updateInventory(inventory.snapshot());
           flashlightHud.update(flashlight);
         }
@@ -256,6 +277,7 @@ export class WorldScene extends Phaser.Scene {
         enemy: wanderer.snapshot(), flashlight: flashlight.snapshot(), dayNight: dayNight.snapshot(),
         shelter: { inside: true }, radio: radio.snapshot(),
       }));
+      if (result.ok) mixer.cue('use');
       saveHud.show(result.ok ? 'GAME SAVED / CHECKPOINT' : result.code === 'corrupt' ? 'Checkpoint snapshot invalid. Save again.' : result.message, result.ok, this.simulationTime);
     };
     saveKey.on('down', trySave);
@@ -264,6 +286,7 @@ export class WorldScene extends Phaser.Scene {
       if (!acceptPress(event) || leaving || !survival.alive || radio.isOpen) return;
       const result = interactions.interact(player.body.center, isRadio);
       if (result?.status === 'success') {
+        mixer.cue('radio');
         player.setVelocity(0, 0);
         hud.updateTarget(undefined);
         hud.clearFeedback();
@@ -279,7 +302,7 @@ export class WorldScene extends Phaser.Scene {
       const tune = (_key: Phaser.Input.Keyboard.Key, event: KeyboardEvent): void => {
         if (!acceptPress(event) || leaving || !survival.alive || !radio.isOpen) return;
         if (!radio.snapshot().powered) return;
-        radio.tune(direction);
+        radio.tune(direction); mixer.cue('radio');
         tuningHold = { direction, remainingMs: 350 };
         refreshRadio();
       };
@@ -297,7 +320,7 @@ export class WorldScene extends Phaser.Scene {
       // At most one step per update; no burst after a huge simulation delta.
       tuningHold.remainingMs -= delta;
       if (tuningHold.remainingMs <= 0) {
-        radio.tune(tuningHold.direction);
+        radio.tune(tuningHold.direction); mixer.cue('radio');
         tuningHold.remainingMs = Math.max(1, 90 + tuningHold.remainingMs);
         if (delta > 90) tuningHold.remainingMs = 90;
       }
@@ -306,6 +329,7 @@ export class WorldScene extends Phaser.Scene {
     const tryRest = (_key: Phaser.Input.Keyboard.Key, event: KeyboardEvent): void => {
       if (!acceptPress(event) || leaving || !survival.alive || radio.isOpen) return;
       const result = shelter.startRest(survival);
+      if (result.status === 'success') mixer.cue('switch');
       refreshShelter();
       hud.showFeedback(result, this.time.now);
     };
@@ -321,6 +345,7 @@ export class WorldScene extends Phaser.Scene {
         return;
       }
       flashlight.toggle();
+      mixer.cue('switch');
       lighting.update(dayNight.nightFactor, flashlight.on);
       lighting.follow(player.x, player.y, player.facingAngle);
       flashlightHud.update(flashlight);
@@ -334,6 +359,7 @@ export class WorldScene extends Phaser.Scene {
         if (!acceptPress(event) || leaving || !survival.alive || radio.isOpen) return;
         const result = consumeResource(inventory, survival, id);
         if (result.status === 'success') {
+          mixer.cue('use');
           hud.updateInventory(inventory.snapshot());
           survivalHud.update(survival);
           refreshShelter();
@@ -347,7 +373,14 @@ export class WorldScene extends Phaser.Scene {
       if (leaving || !survival.alive) return;
       const position = player.body.center;
       lighting.follow(player.x, player.y, player.facingAngle);
-      if (!shelter.protected) noise.observe(this.simulationTime, position, movementMode, Math.hypot(position.x-beforeMovement.x, position.y-beforeMovement.y));
+      const moved = Math.hypot(position.x-beforeMovement.x, position.y-beforeMovement.y);
+      const enemyMoved = Math.hypot(wanderer.body.center.x-enemyBefore.x, wanderer.body.center.y-enemyBefore.y) > 0.05;
+      const actualMode = moved > 0.05 && !shelter.protected && !radio.isOpen ? movementMode : 'still';
+      if (!shelter.protected) noise.observe(this.simulationTime, position, movementMode, moved);
+      player.animate(activeDelta, actualMode);
+      wanderer.animate(activeDelta, enemyMoved, lastAttack);
+      mixer.advance(activeDelta, actualMode !== 'still', actualMode === 'sprint',
+        Math.hypot(position.x-wanderer.x, position.y-wanderer.y), enemyMoved, shelter.protected);
       hud.updateTarget(radio.isOpen ? undefined : interactions.nearest(position, isRegularInteraction));
       hud.updateFeedback(this.time.now);
     };
@@ -394,6 +427,7 @@ export class WorldScene extends Phaser.Scene {
       if (!acceptPress(event) || leaving) return;
       if (radio.isOpen && survival.alive) {
         radio.lock();
+        mixer.cue('radio');
         refreshRadio();
       } else restart();
     };
@@ -407,6 +441,7 @@ export class WorldScene extends Phaser.Scene {
       shelter.endRun();
       radio.endRun();
       radioAudio.dispose();
+      mixer.finish();
       radioObject.updateVisibility();
       refreshRadio();
       refreshShelter();
@@ -434,6 +469,10 @@ export class WorldScene extends Phaser.Scene {
     const updatePlayer = (_time: number, delta: number): void => {
       if (leaving || !survival.alive || !Number.isFinite(delta) || delta <= 0) return;
       const activeMs = shelter.advance(delta, survival);
+      activeDelta = activeMs;
+      const resting = shelter.snapshot(survival).resting;
+      if (wasResting && !resting && survival.alive && shelter.protected) mixer.cue('rest');
+      wasResting = resting;
       refreshShelter();
       this.simulationTime += activeMs;
       saveHud.update(shelter.protected, !radio.isOpen, this.simulationTime);
@@ -445,6 +484,7 @@ export class WorldScene extends Phaser.Scene {
       flashlightHud.update(flashlight, radio.isOpen);
       const darkness = dayNight.nightFactor;
       lighting.update(darkness, flashlight.on);
+      streetLights.update(darkness, shelter.protected);
       timeHud.update(dayNight.minuteOfDay, dayNight.phase);
       if (!survival.alive) {
         survivalHud.update(survival);
@@ -453,13 +493,20 @@ export class WorldScene extends Phaser.Scene {
       }
       beforeMovement = { x: player.body.center.x, y: player.body.center.y };
       movementMode = shelter.protected || radio.isOpen ? 'still' : player.updateMovement();
+      enemyBefore = { x: wanderer.body.center.x, y: wanderer.body.center.y };
       wanderer.updateBehaviour(delta, beforeMovement, noise.recent(this.simulationTime), this.simulationTime, darkness, shelter.protected);
       const enemy = wanderer.snapshot();
+      const chasing = enemy.state === 'CHASE' && enemy.visible && !shelter.protected;
+      if (chasing && !enemyChasing) mixer.cue('chase');
+      enemyChasing = chasing;
       const result = attack.step(this.simulationTime, { state: enemy.state, enemy: enemy.position,
         player: beforeMovement, playerProtected: shelter.protected, visible: enemy.visible, clear: enemy.visible && geometry.clear(enemy.position, beforeMovement) }, survival);
+      if (result.active && !lastAttack) mixer.cue('attack');
+      lastAttack = result.active;
       if (result.active) wanderer.stopMovement();
       wanderer.setAttackFeedback(result.active);
       if (result.hit > 0) {
+        mixer.cue('attack');
         player.setTint(0xe4a79b);
         playerTintUntil = this.simulationTime + 200;
         survivalHud.showDamage(result.hit, this.simulationTime);
@@ -480,6 +527,18 @@ export class WorldScene extends Phaser.Scene {
     this.add.text(12, 7, 'ABANDONED STREET', {
       color: '#c0d2ba', fontFamily: 'monospace', fontSize: '10px', fontStyle: 'bold',
     }).setScrollFactor(0).setDepth(11);
+    const soundLabel = this.add.text(315, 7, preferences.muted ? 'M: SOUND OFF' : 'M: SOUND ON', {
+      color: '#b4bcae', fontFamily: 'monospace', fontSize: '9px',
+    }).setScrollFactor(0).setDepth(11).setName('sound-status');
+    const muteKey = keyboard.addKey('M', false);
+    const toggleMute = (_key: Phaser.Input.Keyboard.Key, event: KeyboardEvent) => {
+      if (!acceptPress(event) || !survival.alive || leaving) return;
+      mixer.ensure();
+      preferences = { ...preferences, muted: !preferences.muted };
+      mixer.setPreferences(preferences); writeAudioPreferences(preferences);
+      soundLabel.setText(preferences.muted ? 'M: SOUND OFF' : 'M: SOUND ON');
+    };
+    muteKey.on('down', toggleMute);
     const regularControls = 'WASD / ARROWS  MOVE   SHIFT  SPRINT   E  INTERACT   F  LIGHT';
     const headerControls = this.add.text(12, 20, regularControls, {
       color: '#9bada1', fontFamily: 'monospace', fontSize: '10px',
@@ -489,6 +548,10 @@ export class WorldScene extends Phaser.Scene {
     button.text.setScrollFactor(0).setDepth(12);
 
     const detach = (): void => {
+      keyboard.off('keydown', startAudio);
+      muteKey.off('down', toggleMute);
+      mixer.dispose();
+      this.audioMixer = undefined;
       this.events.off(Phaser.Scenes.Events.PRE_UPDATE, updatePlayer);
       this.events.off(Phaser.Scenes.Events.POST_UPDATE, updateInteractions);
       interactKey.off('down', tryInteract);

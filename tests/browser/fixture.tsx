@@ -331,8 +331,28 @@ function readRadio() {
 }
 export type RadioBrowserSnapshot = NonNullable<ReturnType<typeof readRadio>>;
 
+function readPolish() {
+  const scene = games.find(game => game.loop.running)?.scene.getScenes(true)[0];
+  const text = (name: string) => {
+    const object = scene?.children.getAll().flatMap(child => child instanceof Phaser.GameObjects.Container ? child.getAll() : [child])
+      .find(child => child.name === name);
+    return object instanceof Phaser.GameObjects.Text ? object.text : null;
+  };
+  const actor = (name: string) => {
+    const sprite = scene?.children.getByName(name);
+    return sprite instanceof Phaser.Physics.Arcade.Sprite && sprite.body instanceof Phaser.Physics.Arcade.Body ?
+      { key: sprite.texture.key, width: sprite.width, height: sprite.height, bodyWidth: sprite.body.width } : null;
+  };
+  return { volume: text('settings-volume'), mute: text('settings-mute'),
+    credits: scene?.children.getAll().some(child => child instanceof Phaser.GameObjects.Container &&
+      child.getAll().some(item => item instanceof Phaser.GameObjects.Text && item.text === 'CREDITS')) ?? false,
+    player: actor('player'), enemy: actor('wanderer'),
+    audio: scene instanceof WorldScene ? scene.getAudioSnapshot() : undefined };
+}
+
 declare global {
   interface Window {
+    polishSnapshot(): ReturnType<typeof readPolish>;
     captureNextWorldCreate(): void;
     initialRestoredWorld(): InitialWorld | null;
     saveUiSnapshot(): { prompt: string | null; feedback: string | null; status: string | null; notice: string | null; canContinue: boolean; canLoad: boolean; playTimeSeconds: number | null };
@@ -356,6 +376,7 @@ declare global {
   }
 }
 
+window.polishSnapshot = readPolish;
 window.captureNextWorldCreate = () => { initialWorld = null; captureNext = true; };
 window.initialRestoredWorld = () => initialWorld;
 window.saveUiSnapshot = () => {

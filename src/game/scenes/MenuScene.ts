@@ -2,31 +2,85 @@ import * as Phaser from 'phaser';
 import { PROJECT } from '@/constants/project';
 import { SCENE_KEYS } from '@/game/config/sceneKeys';
 import { createSceneButton } from '@/game/scenes/sceneButton';
+import { createMenuBackdrop } from './MenuBackdrop';
+import { AudioMixer } from '@/game/audio/AudioMixer';
+import { readAudioPreferences, writeAudioPreferences } from '@/game/audio/AudioPreferences';
 import { SaveSystem } from '@/game/systems/SaveSystem';
 
 export class MenuScene extends Phaser.Scene {
   constructor() { super(SCENE_KEYS.menu); }
 
   create(data: { loadError?: string } = {}): void {
-    this.add.rectangle(320, 180, 612, 332).setStrokeStyle(1, 0x28352f);
-    this.add.rectangle(320, 91, 36, 2, 0x9fc59f);
+    createMenuBackdrop(this);
+    this.add.rectangle(320, 180, 616, 336).setStrokeStyle(1, 0x35454a, 0.75);
+    this.add.rectangle(320, 90, 32, 2, 0xbfa06d);
     this.add.text(320, 127, PROJECT.title, {
-      fontFamily: 'monospace', fontSize: '39px', fontStyle: 'bold', color: '#e5e8e3', letterSpacing: 2,
+      fontFamily: 'monospace', fontSize: '48px', fontStyle: 'bold', color: '#e5e8e3', letterSpacing: 3,
     }).setOrigin(0.5);
     this.add.text(320, 182, PROJECT.tagline, {
-      fontFamily: 'monospace', fontSize: '13px', color: '#a1ada3',
+      fontFamily: 'monospace', fontSize: '12px', color: '#bac4c3',
       align: 'center', wordWrap: { width: 470 }, lineSpacing: 5,
     }).setOrigin(0.5);
     const saves = new SaveSystem();
     let transitioning = false;
     let confirming = false;
+    let panel: Phaser.GameObjects.Container | undefined;
+    let panelMode: 'settings' | 'credits' | undefined;
+    let preferences = readAudioPreferences();
+    const mixer = new AudioMixer();
+    const preview = () => { mixer.ensure(); mixer.cue('menu'); };
+    let selection = 1;
+    let updatePanel = () => {};
+    const closePanel = () => { panel?.destroy(true); panel = undefined; panelMode = undefined; };
+    const adjust = (change: number | 'mute') => {
+      preferences = change === 'mute' ? { ...preferences, muted: !preferences.muted } :
+        { ...preferences, volume: Math.max(0, Math.min(1, Math.round((preferences.volume + change) * 100) / 100)) };
+      mixer.setPreferences(preferences);
+      writeAudioPreferences(preferences);
+      preview(); updatePanel();
+    };
+    const openPanel = (mode: 'settings' | 'credits') => {
+      if (transitioning || panel || confirming) return;
+      preview();
+      panelMode = mode;
+      panel = this.add.container(0, 0).setDepth(40);
+      const bg = this.add.rectangle(320, 180, 640, 360, 0x070e11, 0.86).setInteractive();
+      const window = this.add.rectangle(320, 180, 420, 232, 0x172329).setStrokeStyle(1, 0x71847b);
+      panel.add([bg, window]);
+      const line = (y: number, value: string, size = 12) => {
+        const text = this.add.text(320, y, value, { fontFamily: 'monospace', fontSize: size + 'px',
+          color: '#d0d9d5', align: 'center', wordWrap: { width: 380 } }).setOrigin(0.5);
+        panel?.add(text); return text;
+      };
+      const control = (x: number, y: number, label: string, action: () => void, w = 110) => {
+        const button = createSceneButton(this, x, y, label, action, w, 28);
+        panel?.add([button.background, button.text]); return button;
+      };
+      line(92, mode === 'settings' ? 'AUDIO SETTINGS' : 'CREDITS', 19);
+      if (mode === 'settings') {
+        const value = line(136, '', 15).setName('settings-volume');
+        control(220, 169, '− VOLUME', () => adjust(-0.1));
+        control(420, 169, '+ VOLUME', () => adjust(0.1));
+        const mute = control(320, 211, '', () => adjust('mute'), 150);
+        updatePanel = () => { value.setText('MASTER VOLUME ' + Math.round(preferences.volume * 100) + '%');
+          mute.text.setText(preferences.muted ? 'UNMUTE' : 'MUTE').setName('settings-mute'); };
+        updatePanel();
+        line(239, '← / → volume   M mute   ESC back', 10);
+      } else {
+        line(139, 'Independent project by Madhav Soni', 13);
+        line(170, 'Original procedural pixel art and synthesis', 11);
+        line(194, 'Built with Phaser 3, React and TypeScript', 11);
+        line(219, 'No external art or audio samples', 10);
+      }
+      control(320, 271, 'BACK / ESC', closePanel, 150);
+    };
     const start = (): void => {
-      if (transitioning) return;
+      if (transitioning || panel) return;
       transitioning = true;
       this.scene.start(SCENE_KEYS.world, {});
     };
     const resume = (): void => {
-      if (transitioning || confirming) return;
+      if (transitioning || confirming || panel) return;
       const result = saves.load();
       if (!result.ok) { refresh(); return; }
       transitioning = true;
@@ -41,7 +95,7 @@ export class MenuScene extends Phaser.Scene {
       align: 'center', wordWrap: { width: 575 },
     }).setOrigin(0.5).setName('menu-save-notice');
     const deleteButton = createSceneButton(this, 124, 242, 'DELETE SAVE', () => {
-      if (transitioning) return;
+      if (transitioning || panel) return;
       if (!confirming) {
         confirming = true;
         deleteButton.text.setText('CONFIRM DELETE');
@@ -54,7 +108,8 @@ export class MenuScene extends Phaser.Scene {
       notice.setText(result.ok ? 'Checkpoint deleted.' : result.message);
     });
     deleteButton.background.setName('menu-delete');
-    createSceneButton(this, 320, 242, 'NEW GAME', start).background.setName('menu-new');
+    const newButton = createSceneButton(this, 320, 242, 'NEW GAME', start);
+    newButton.background.setName('menu-new');
     const continueButton = createSceneButton(this, 516, 242, 'CONTINUE', resume);
     continueButton.background.setName('menu-continue');
     const refresh = (): void => {
@@ -63,11 +118,11 @@ export class MenuScene extends Phaser.Scene {
         continueButton.background.setInteractive({ useHandCursor: true }).setFillStyle(0x1b3026);
         continueButton.text.setColor('#d8f0d8');
         status.setColor('#9fc59f').setText('Saved ' + new Date(result.value.savedAt).toLocaleString() +
-          '  |  Enter: new game  /  C: continue');
+          '  |  Arrows: select / Enter: choose / C: continue');
       } else {
         continueButton.background.disableInteractive().setFillStyle(0x202725);
         continueButton.text.setColor('#728079');
-        status.setColor(result.code === 'missing' ? '#9fc59f' : '#dfbd90').setText(result.message + '  |  Enter: new game');
+        status.setColor(result.code === 'missing' ? '#9fc59f' : '#dfbd90').setText(result.message + '  |  Arrows: select / Enter: choose');
       }
       if (!result.ok && result.code === 'missing') {
         deleteButton.background.disableInteractive().setFillStyle(0x202725);
@@ -84,18 +139,44 @@ export class MenuScene extends Phaser.Scene {
       confirming = false;
       refresh();
     };
-    refresh();
+    const settings = createSceneButton(this, 229, 333, 'SETTINGS [O]', () => openPanel('settings'), 156, 25);
+    const credits = createSceneButton(this, 411, 333, 'CREDITS [I]', () => openPanel('credits'), 156, 25);
+    settings.background.setName('menu-settings'); credits.background.setName('menu-credits');
+    const options = [deleteButton, newButton, continueButton, settings, credits];
+    const focus = () => options.forEach((option, i) => option.background.setStrokeStyle(i === selection ? 2 : 1, i === selection ? 0xcbb47b : 0x70897f));
+    const cycle = (direction: number) => {
+      do { selection = (selection + direction + options.length) % options.length; }
+      while (!options[selection].background.input?.enabled);
+      focus();
+    };
+    refresh(); focus();
     if (data.loadError) notice.setText(data.loadError);
     const keyboard = this.input.keyboard;
-    const enter = (event: KeyboardEvent) => { if (!event.repeat && !confirming) start(); };
-    const continueKey = (event: KeyboardEvent) => { if (!event.repeat) resume(); };
-    keyboard?.on('keydown-ENTER', enter);
-    keyboard?.on('keydown-C', continueKey);
-    keyboard?.on('keydown-ESC', cancel);
+    const pressed = new WeakSet<KeyboardEvent>();
+    const keys = (event: KeyboardEvent) => {
+      if (event.repeat || pressed.has(event)) return;
+      pressed.add(event);
+      if (panelMode) {
+        if (event.code === 'Escape') closePanel();
+        else if (panelMode === 'settings') {
+          if (event.code === 'ArrowLeft') adjust(-0.1);
+          if (event.code === 'ArrowRight') adjust(0.1);
+          if (event.code === 'KeyM') adjust('mute');
+        }
+        return;
+      }
+      if (event.code === 'Enter' && (!confirming || selection === 0)) options[selection].background.emit('pointerup');
+      else if (event.code === 'KeyC') resume();
+      else if (event.code === 'Escape') cancel();
+      else if (event.code === 'KeyO') openPanel('settings');
+      else if (event.code === 'KeyI') openPanel('credits');
+      else if (event.code === 'Tab' || event.code === 'ArrowRight' || event.code === 'ArrowDown') { event.preventDefault(); cycle(event.shiftKey ? -1 : 1); }
+      else if (event.code === 'ArrowLeft' || event.code === 'ArrowUp') cycle(-1);
+    };
+    keyboard?.on('keydown', keys);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      keyboard?.off('keydown-ENTER', enter);
-      keyboard?.off('keydown-C', continueKey);
-      keyboard?.off('keydown-ESC', cancel);
+      keyboard?.off('keydown', keys);
+      mixer.dispose();
     });
   }
 }

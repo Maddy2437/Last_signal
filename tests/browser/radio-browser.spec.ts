@@ -139,7 +139,14 @@ test('rapid distinct DOM taps and controlled held tuning cannot replay or leak i
   await page.evaluate(()=>window.advanceGameFrames(1000/60,12));
   expect((await read(page)).frequencyMHz).toBe(90.3);
   await page.evaluate(()=>window.advanceGameFrames(1000/60,40));
-  const held=(await read(page)).frequencyMHz;
+  // Observe the held value and release through the native DOM queue in
+  // one task. A browser frame between separate evaluate/key-up RPCs can
+  // legitimately advance one more step while the key is still held.
+  const held=await page.evaluate(()=>{
+    const value=window.radioSnapshot()!.frequencyMHz;
+    window.dispatchEvent(new KeyboardEvent('keyup',{key:'ArrowRight',keyCode:39,code:'ArrowRight',bubbles:true}));
+    return value;
+  });
   expect(held).toBeGreaterThan(90.3);
   expect(held).toBeLessThan(91.4);
   await page.keyboard.up('ArrowRight');
