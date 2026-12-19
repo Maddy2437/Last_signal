@@ -19,6 +19,7 @@ export interface EnemyConfig {
   readonly attackDurationMs: number;
   readonly attackWindupMs: number;
   readonly sightRadius: number;
+  readonly nightSightRadius: number;
   readonly fieldOfViewDegrees: number;
   readonly scanRadiansPerSecond: number;
   readonly bodySize: number;
@@ -45,6 +46,7 @@ export const WANDERER_CONFIG: EnemyConfig = {
   attackDurationMs: 350,
   attackWindupMs: 175,
   sightRadius: 185,
+  nightSightRadius: 220,
   fieldOfViewDegrees: 110,
   scanRadiansPerSecond: 1.8,
   bodySize: 22,

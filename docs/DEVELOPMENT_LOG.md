@@ -281,3 +281,33 @@ The enemy is a provisional single actor, not a combat opponent. It does not atta
 ### Limitations and scope
 
 Provisional numbers and original placeholder artwork only. Attacks evaluate frame-sampled positions/visibility; timing can be quantized to one update and long frames do not catch up missed attempts. Actor bodies remain mutually nonblocking, so deliberate player overlap is possible. Existing local obstacle bypass is not complete global navigation. The bundle-size warning is unchanged. No weapons, player attacks, additional enemy types, advanced animation, world expansion or other future systems; no Day 9 work started.
+
+## Day 9 — Day–night cycle, ambient lighting and visibility (2026-12-19)
+
+### Scope and implementation
+
+- Inspected clean local and remote main at Day 8 commit `79bda549c038811ec5ad2c5ff73ebfbdaf1768d0`; the user authorized publishing Day 9 after verification.
+- The original 20-minute suggestion has no separate dawn budget and the existing finite supplies cannot reliably sustain a run through dawn. Reserved the last sixth of the night allocation for dawn and, with explicit user approval, scaled the whole cycle to **12 minutes** without changing any survival rates, supply placements, enemy movement values or inventory rules. DAY 432 s, EVENING 72 s, NIGHT 180 s, DAWN 36 s; starts 08:00 AM. The fictional clock anchors are 08:00, 18:00, 20:00, 06:00, and wraps to 08:00. Minutes progress linearly within a phase, at intentionally different speeds between phases.
+- Added the pure DayNightSystem and centralized timing/lighting configuration; elapsed simulation deltas only, compensated fractional-frame accumulation, O(1) wrapping and boundary-crossing count, validated configurable phase durations and clock anchors, smoothstep darkness, pause and detached snapshot. No new timer or global state. WorldScene updates from actual alive elapsed time returned by SurvivalSystem.advance; a lethal long frame ends the clock at the exact death instant. Attack and depletion death use the existing run-ended path. Scene pause naturally suspends progression; menu and shutdown discard the paused scene clock; restart resets it.
+- Added one cached original 512×512 radial blue-black darkness texture and one reused world-space image following the player. At night, opacity blends from 22% within 48 px to 76% at 220 px; the image alpha changes continuously with the phase, and disappears during day. The Wanderer is drawn below the shade; the player and HUD stay legible. No physics changes, external visual assets or new dependencies.
+- Added TimeHud, a native upper-left panel showing AM/PM clock and phase/visibility label. Text changes only at minute/phase boundaries. Wanderer visual radius interpolates from 185 to 220 px, preserving its 110° field of view, solid obstruction checks, 62/160 px hearing and all AI states, movement and attack settings.
+- Added seven pure system tests and four real Chromium scene tests. The accelerated clock fixture initially applied its override twice because waking the game loop can issue another frame; changed the development-only helper to apply the requested delta exactly once. Adjusted restart polling to wait for an unpaused new clock rather than only DAY, which an ended run may already display after wrapping. All final targeted and full tests passed. In addition to clock-only phase visualization, a full-cycle browser test uses actual E/number key resource collection and consumption, advances the entire real simulation without overriding the clock, and reaches the next morning alive.
+
+### Verified results
+
+| Check | Result |
+| --- | --- |
+| TypeScript / ESLint | Passed; zero errors or lint warnings |
+| Full Playwright Chromium suite | 63/63 passed (1.8 min): 52 existing tests plus 7 new pure rules and 4 new browser cases |
+| Clock rules | Initial 08:00, exact boundaries/wrap, equal elapsed 30/60 FPS and single large delta, multiple cycles, monotonic lighting, invalid deltas/configuration, paused freeze, exact lethal alive duration |
+| Native lighting/HUD | All four phases and repeated cycles, actual alpha values, one reused darkness object and clock, object count stable at 79, player movement and shade follow |
+| Enemy | Real actor rejects a 200 px target during day, acquires it at night, solid obstacle blocks sight, night attack reduces Health to 85; pure tests cover inclusive 185/220 px boundaries, FOV, building/vehicle occlusion and independent sound |
+| Lifecycle | Exact lethal freeze, unchanged ended clock, fresh day on restart and menu re-entry, React unmount/remount produces one canvas and one shade; previous gameplay regressions all pass |
+| Full-cycle playability | Native elapsed simulation test uses existing resources and completes 720 seconds across all phases, reaching 08:00 AM alive without changing survival configuration or timing |
+| Production build | Passed, 67 modules, 6.41 s; JS 1479.82 kB / 418.45 kB gzip; existing Vite bundle-size warning |
+| Compiled preview | HTTP 200, 08:00 AM HUD visible, real keyboard movement and menu/re-entry, exactly one 640×360 canvas; zero console/page errors and failed requests |
+| Browser visuals/performance | Captured day, evening, night and dawn from the actual dev fixture (only clock accelerated) and production start separately. Night sample over 100 animation frames: mean 16.665 ms, p95 16.8 ms on this headless Chromium environment. Not a hardware benchmark. No render objects accumulated; no observed lighting artifacts, errors or failed requests. |
+
+### Limitations
+
+This is procedural visual visibility, not physical lights, shadow casting, player stealth, flashlight or battery mechanics. Clock phases are intentionally paced differently relative to displayed fictional time. The 12-minute values are provisional and configurable; the initial 20-minute balance can be reconsidered when the world and supply economy expand. Existing nonblocking actors, bounded local AI navigation, placeholder artwork and Vite/Phaser bundle-size warning remain. No weather, radio, shelter, save/load, additional enemies, new combat or Day 10 work started.

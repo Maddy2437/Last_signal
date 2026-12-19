@@ -30,6 +30,7 @@ export interface WandererSnapshot extends EnemyAISnapshot {
   readonly velocity: Point;
   readonly facing: number;
   readonly visible: boolean;
+  readonly sightRadius: number;
   readonly audible: boolean;
   readonly target?: Point;
   readonly waypoint?: Point;
@@ -44,6 +45,7 @@ export class Wanderer extends Phaser.Physics.Arcade.Sprite {
   private facing = Math.PI;
   private decision: EnemyDecision = { state: 'IDLE', speed: 0, stopRadius: 5, scan: false };
   private visiblePlayer = false;
+  private darkness = 0;
   private audibleSound = false;
   private route: Point[] = [];
   private routeGoal?: Point;
@@ -64,7 +66,8 @@ export class Wanderer extends Phaser.Physics.Arcade.Sprite {
     scene.physics.add.existing(this);
     this.ai = new EnemyAISystem(config);
     this.perception = new EnemyPerceptionSystem(config, geometry);
-    this.setName('wanderer').setDepth(19);
+    // Below the ambient darkness layer; the player and HUD remain legible.
+    this.setName('wanderer').setDepth(7);
     this.setBodySize(config.bodySize, config.bodySize, true);
     this.body.setAllowGravity(false);
     this.setBounce(0).setCollideWorldBounds(true).setVelocity(0, 0);
@@ -78,7 +81,7 @@ export class Wanderer extends Phaser.Physics.Arcade.Sprite {
   snapshot(): WandererSnapshot {
     return { ...this.ai.snapshot(), position: { x: this.body.center.x, y: this.body.center.y },
       velocity: { x: this.body.velocity.x, y: this.body.velocity.y }, facing: this.facing,
-      visible: this.visiblePlayer, audible: this.audibleSound, target: this.decision.target && { ...this.decision.target },
+      visible: this.visiblePlayer, sightRadius: this.perception.sightRadius(this.darkness), audible: this.audibleSound, target: this.decision.target && { ...this.decision.target },
       waypoint: this.waypoint && { ...this.waypoint }, blocked: this.blocked };
   }
 
@@ -150,7 +153,7 @@ export class Wanderer extends Phaser.Physics.Arcade.Sprite {
     this.setVelocity(dx/length*speed, dy/length*speed);
   }
 
-  updateBehaviour(delta: number, player: Point, sound: SoundEvent | undefined, now: number): void {
+  updateBehaviour(delta: number, player: Point, sound: SoundEvent | undefined, now: number, nightFactor = 0): void {
     if (!Number.isFinite(delta) || delta <= 0) return;
     const position = { x: this.body.center.x, y: this.body.center.y };
     // Native body progress watchdog: a blocked movement never pushes forever.
@@ -161,7 +164,8 @@ export class Wanderer extends Phaser.Physics.Arcade.Sprite {
     const stuck = this.stuckMs >= 450;
     if (stuck) { this.resetRoute(); this.stopMovement(); this.stuckMs = 0; }
     this.retryMs = Math.max(0, this.retryMs-delta);
-    this.visiblePlayer = this.perception.sees(position, this.facing, player);
+    this.darkness = nightFactor;
+    this.visiblePlayer = this.perception.sees(position, this.facing, player, nightFactor);
     const heard = this.perception.hears(position, sound, now);
     this.audibleSound = Boolean(heard);
     const previous = this.decision.state;
@@ -190,7 +194,7 @@ export class Wanderer extends Phaser.Physics.Arcade.Sprite {
       const angle = this.config.fieldOfViewDegrees*Math.PI/360;
       const g = this.debugGraphics.clear();
       g.lineStyle(1, 0xc79d66, 0.55).beginPath().moveTo(position.x, position.y)
-        .arc(position.x, position.y, this.config.sightRadius, this.facing-angle, this.facing+angle, false)
+        .arc(position.x, position.y, this.perception.sightRadius(nightFactor), this.facing-angle, this.facing+angle, false)
         .lineTo(position.x, position.y).strokePath();
       if (this.visiblePlayer) g.lineStyle(1, 0xa5cb91).lineBetween(position.x, position.y, player.x, player.y);
       this.debugText.setPosition(position.x+14, position.y-18).setText(this.decision.state);

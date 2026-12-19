@@ -8,6 +8,7 @@ import { createRoot } from 'react-dom/client';
 import { GameCanvas } from '@/components/GameCanvas';
 import { Player } from '@/game/entities/Player';
 import { Wanderer, type WandererSnapshot } from '@/game/entities/Wanderer';
+import { DayNightSystem, type DayNightSnapshot } from '@/game/systems/DayNightSystem';
 import type { AttackSnapshot } from '@/game/systems/EnemyAttackSystem';
 import type { Point } from '@/game/config/enemyConfig';
 import { SCENE_KEYS } from '@/game/config/sceneKeys';
@@ -213,6 +214,34 @@ function readEnemy(): EnemyBrowserSnapshot | null {
     body: { left: body.left, right: body.right, top: body.top, bottom: body.bottom } };
 }
 
+export interface TimeBrowserSnapshot extends DayNightSnapshot {
+  readonly clockText: string;
+  readonly phaseText: string;
+  readonly alpha: number;
+  readonly visible: boolean;
+  readonly shadeX: number;
+  readonly shadeY: number;
+  readonly shadeCount: number;
+  readonly clockCount: number;
+  readonly objectCount: number;
+}
+
+function readTime(): TimeBrowserSnapshot | null {
+  const current = activeWorld();
+  if (!current || !(current.scene instanceof WorldScene)) return null;
+  const time = current.scene.getTimeSnapshot();
+  const { children } = current.scene;
+  const shade = children.getByName('ambient-darkness');
+  const clock = children.getByName('game-clock');
+  const phase = children.getByName('game-time-phase');
+  if (!time || !(shade instanceof Phaser.GameObjects.Image) ||
+      !(clock instanceof Phaser.GameObjects.Text) || !(phase instanceof Phaser.GameObjects.Text)) return null;
+  return { ...time, clockText: clock.text, phaseText: phase.text, alpha: shade.alpha,
+    visible: shade.visible, shadeX: shade.x, shadeY: shade.y,
+    shadeCount: children.list.filter(object => object.name === 'ambient-darkness').length,
+    clockCount: children.list.filter(object => object.name === 'game-clock').length, objectCount: children.length };
+}
+
 declare global {
   interface Window {
     lifecycleSnapshot(): LifecycleSnapshot;
@@ -220,6 +249,8 @@ declare global {
     interactionSnapshot(): InteractionSnapshot | null;
     survivalSnapshot(): SurvivalBrowserSnapshot | null;
     enemySnapshot(): EnemyBrowserSnapshot | null;
+    timeSnapshot(): TimeBrowserSnapshot | null;
+    advanceClockForTest(deltaMs: number): void;
     attackSnapshot(): (AttackSnapshot & { feedback: string | null; playerTint: boolean }) | null;
     placePlayerForEnemyTest(position: Point): void;
     probeWandererPhysics(position: Point, velocity: Point, frames: number): EnemyBrowserSnapshot | null;
@@ -231,6 +262,26 @@ window.playerSnapshot = readPlayer;
 window.interactionSnapshot = readInteraction;
 window.survivalSnapshot = readSurvival;
 window.enemySnapshot = readEnemy;
+window.timeSnapshot = readTime;
+// Test-only clock acceleration: the next REAL WorldScene simulation update
+// drives its genuine DayNightSystem with a controlled delta. Everything else,
+// including survival, physics and AI, receives the normal frame delta.
+window.advanceClockForTest = deltaMs => {
+  const original = DayNightSystem.prototype.advance;
+  let applied = false;
+  DayNightSystem.prototype.advance = function (this: DayNightSystem) {
+    // Waking the loop can synchronously issue one extra frame; advance the
+    // requested clock delta once, not twice.
+    if (applied) return 0;
+    applied = true;
+    return original.call(this, deltaMs);
+  };
+  try {
+    window.advanceGameFrames(1000/60, 1);
+    if (!applied) throw new Error('The scene did not advance its clock.');
+  }
+  finally { DayNightSystem.prototype.advance = original; }
+};
 window.attackSnapshot = () => {
   const current = activeWorld();
   if (!current || !(current.scene instanceof WorldScene)) return null;

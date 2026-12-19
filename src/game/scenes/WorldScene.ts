@@ -1,6 +1,9 @@
 import * as Phaser from 'phaser';
 import { WANDERER_CONFIG } from '@/game/config/enemyConfig';
 import { EnemyAttackSystem, type AttackSnapshot } from '@/game/systems/EnemyAttackSystem';
+import { DayNightSystem, type DayNightSnapshot } from '@/game/systems/DayNightSystem';
+import { AmbientLighting } from '@/game/world/AmbientLighting';
+import { TimeHud } from '@/game/ui/TimeHud';
 import { WORLD_CONFIG } from '@/game/config/worldConfig';
 import { SCENE_KEYS } from '@/game/config/sceneKeys';
 import { Player } from '@/game/entities/Player';
@@ -27,6 +30,7 @@ export class WorldScene extends Phaser.Scene {
   private survival?: SurvivalSystem;
   private wanderer?: Wanderer;
   private attack?: EnemyAttackSystem;
+  private dayNight?: DayNightSystem;
 
   /** Read-only game-state boundary for future inventory consumers. */
   getInventorySnapshot(): InventorySnapshot | undefined {
@@ -45,6 +49,10 @@ export class WorldScene extends Phaser.Scene {
     return this.attack?.snapshot();
   }
 
+  getTimeSnapshot(): DayNightSnapshot | undefined {
+    return this.dayNight?.snapshot();
+  }
+
   constructor() {
     super(SCENE_KEYS.world);
   }
@@ -61,6 +69,11 @@ export class WorldScene extends Phaser.Scene {
     const geometry = new ObstacleGeometry(STREET_OBSTACLES, width, height);
     const wanderer = new Wanderer(this, geometry);
     this.wanderer = wanderer;
+    const dayNight = new DayNightSystem();
+    this.dayNight = dayNight;
+    const lighting = new AmbientLighting(this, spawn.x, spawn.y);
+    const timeHud = new TimeHud(this);
+    timeHud.update(dayNight.minuteOfDay, dayNight.phase);
     createStreetCollisions(this, player, wanderer);
     const noise = new PlayerNoiseSystem();
     let simulationTime = 0;
@@ -113,6 +126,7 @@ export class WorldScene extends Phaser.Scene {
     const updateInteractions = (): void => {
       if (leaving || !survival.alive) return;
       const position = player.body.center;
+      lighting.follow(player.x, player.y);
       noise.observe(simulationTime, position, movementMode, Math.hypot(position.x-beforeMovement.x, position.y-beforeMovement.y));
       hud.updateTarget(interactions.nearest(position));
       hud.updateFeedback(this.time.now);
@@ -132,6 +146,7 @@ export class WorldScene extends Phaser.Scene {
       player.setVelocity(0, 0);
       wanderer.stopMovement();
       attack.disable();
+      dayNight.pause();
       this.scene.start(SCENE_KEYS.menu);
     };
     keyboard.on('keydown-ESC', back);
@@ -149,6 +164,7 @@ export class WorldScene extends Phaser.Scene {
     // One run-end path, whether elapsed depletion or an enemy hit ends it.
     const endRun = (): void => {
       attack.disable();
+      dayNight.pause();
       player.setVelocity(0, 0).clearTint();
       wanderer.stopMovement();
       wanderer.setAttackFeedback(false);
@@ -163,8 +179,12 @@ export class WorldScene extends Phaser.Scene {
     // All systems share the simulation clock; no independent damage timers.
     const updatePlayer = (_time: number, delta: number): void => {
       if (leaving || !survival.alive || !Number.isFinite(delta) || delta <= 0) return;
-      survival.advance(delta);
-      simulationTime += delta;
+      const activeMs = survival.advance(delta);
+      simulationTime += activeMs;
+      dayNight.advance(activeMs);
+      const darkness = dayNight.nightFactor;
+      lighting.update(darkness);
+      timeHud.update(dayNight.minuteOfDay, dayNight.phase);
       if (!survival.alive) {
         survivalHud.update(survival);
         endRun();
@@ -172,7 +192,7 @@ export class WorldScene extends Phaser.Scene {
       }
       beforeMovement = { x: player.body.center.x, y: player.body.center.y };
       movementMode = player.updateMovement();
-      wanderer.updateBehaviour(delta, beforeMovement, noise.recent(simulationTime), simulationTime);
+      wanderer.updateBehaviour(delta, beforeMovement, noise.recent(simulationTime), simulationTime, darkness);
       const enemy = wanderer.snapshot();
       const result = attack.step(simulationTime, { state: enemy.state, enemy: enemy.position,
         player: beforeMovement, visible: enemy.visible, clear: enemy.visible && geometry.clear(enemy.position, beforeMovement) }, survival);
@@ -217,6 +237,8 @@ export class WorldScene extends Phaser.Scene {
       this.survival = undefined;
       attack.disable();
       this.attack = undefined;
+      dayNight.pause();
+      this.dayNight = undefined;
       this.wanderer = undefined;
       keyboard.off('keydown-ESC', back);
       this.events.off(Phaser.Scenes.Events.SHUTDOWN, detach);

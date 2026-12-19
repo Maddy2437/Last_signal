@@ -83,8 +83,9 @@ export class SurvivalSystem implements SurvivalReadout {
     return before - this.state.health;
   }
 
-  advance(deltaMs: number): void {
-    if (!this.alive || !Number.isFinite(deltaMs) || deltaMs <= 0) return;
+  /** Actual alive time consumed, so other simulation clocks stop at lethal depletion. */
+  advance(deltaMs: number): number {
+    if (!this.alive || !Number.isFinite(deltaMs) || deltaMs <= 0) return 0;
 
     const { hungerPerSecond: hRate, thirstPerSecond: tRate,
       starvationDamagePerSecond: hDamage, dehydrationDamagePerSecond: tDamage } = this.config;
@@ -113,5 +114,6 @@ export class SurvivalSystem implements SurvivalReadout {
     this.state.hunger = remainingAfterLoss(this.state.hunger, hRate * seconds, this.maximum('hunger'));
     this.state.thirst = remainingAfterLoss(this.state.thirst, tRate * seconds, this.maximum('thirst'));
     this.state.health = healthAfterDamage;
+    return lethal ? seconds*1000 : deltaMs;
   }
 }

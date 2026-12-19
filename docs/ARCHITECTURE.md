@@ -2,9 +2,9 @@
 
 ## Responsibility boundary
 
-React owns the application shell, Phaser host lifetime and future application overlays. The interaction prompt, pack summary, survival HUD and run-ended overlay are Phaser-native. Phaser owns game rendering, native scenes, the development world, physics, entities and simulation state. Do not implement simulation or collision logic in React.
+React owns the application shell, Phaser host lifetime and future application overlays. The interaction prompt, pack summary, survival HUD, clock/visibility HUD and run-ended overlay are Phaser-native. Phaser owns game rendering, native scenes, the development world, physics, entities and simulation state. Do not implement simulation or collision logic in React.
 
-Day 8 adds Wanderer attacks to the existing world, player, inventory, survival and enemy AI foundation. The four focused scenes are Boot, Preload, Menu and World. There are no external game assets; systems are implemented incrementally.
+Day 9 adds a simulation-time day–night cycle, ambient lighting and adaptive Wanderer perception to the existing world, player, inventory, survival, AI and attack foundation. The four focused scenes are Boot, Preload, Menu and World. There are no external game assets; systems are implemented incrementally.
 
 ## Current layout
 
@@ -14,14 +14,14 @@ src/
   components/          Dedicated React Phaser host
   constants/           Shared project identity
   game/
-    config/            Game, world, player, camera, street layout, items, survival, enemy and scene keys
+    config/            Game, world, player, camera, street layout, items, survival, enemy, day-night and scene keys
     entities/          Player and Wanderer Arcade sprites and movement behavior
     input/             Movement input contract and keyboard implementation
     objects/           Interactable contract and resource pickup objects
-    systems/           Independent interaction, inventory, survival, AI, perception, sound and attack rules
-    ui/                Phaser-native interaction, pack and survival HUDs
+    systems/           Independent interaction, inventory, survival, AI, perception, sound, attack and clock rules
+    ui/                Phaser-native interaction, pack, survival and time HUDs
     scenes/            Boot, Preload, Menu and World
-    world/             Procedural street renderer, obstacle geometry and static collision setup
+    world/             Procedural street renderer, obstacle geometry, static collision setup and ambient lighting
   styles/              Tailwind CSS entry and UI tokens
   types/               Shared type definitions
 docs/                  Technical documentation
@@ -42,7 +42,7 @@ Phaser 3.90.0's installed runtime omitted removal of its global visibility/focus
 - Fixed logical viewport: 640×360; aspect ratio 16:9.
 - `Phaser.Scale.FIT` and `CENTER_BOTH` inside a full-viewport React container. Phaser's native Scale Manager reacts to resizing, preserves the internal dimensions, and letterboxes or pillarboxes excess space. Fractional scaling maximizes the available area at the cost of uneven pixel sizing at non-integer zoom. The canvas uses nearest-neighbor pixel-art rendering; antialiasing is disabled and texture positions round to whole pixels.
 - `Phaser.AUTO` selects WebGL where available, falling back to Canvas. Arcade Physics uses zero gravity, debug disabled and explicit fixed stepping at 60 Hz. WorldScene uses two dynamic actor bodies and 22 immovable static bodies in one group, connected by one actor-to-static-group collider per actor. Actor-to-actor bodies are nonblocking; attack range and movement stopping are handled separately. Audio is disabled until there is an actual audio use case.
-- WorldScene advances survival, samples player input and updates the Wanderer and attack system before each physics update; the other scenes do not advance survival. No unnecessary external asset requests occur.
+- WorldScene advances survival and the day–night clock, samples player input and updates the Wanderer and attack system before each physics update; the other scenes do not advance survival. No unnecessary external asset requests occur.
 
 ## Native scene flow
 
@@ -72,7 +72,7 @@ Scene keys are centralized and passed to native `scene.start`. Boot is intention
 - `src/game/config/streetLayout.ts` declares the shared world-space road, sidewalk and obstacle rectangles. The east–west road occupies y=288–432; sidewalks span y=232–288 and y=432–488. Eight building footprints flank the street, with passable alleys and a continuous perimeter route. Three vehicles leave the center lane clear; three large rubble piles and eight lamp bases sit off the through-route. Spawn (640, 360) is clear of all solids.
 - `src/game/world/createStreetEnvironment.ts` builds the original procedural street visuals in integer world coordinates (dark asphalt, curbs, worn lane paint, cracked pavement, boarded storefronts, weathered roofs, vehicle silhouettes, debris and weeds). The static geometry is baked once per game into one 1280×720 texture (~3.52 MiB RGBA), reused across world restarts. Four small native text labels identify storefronts. No external asset loads or per-frame environmental drawing.
 - `src/game/world/createStreetCollisions.ts` creates one Arcade static group containing named invisible zones matching the 22 obstacle rectangles exactly (8 buildings + 3 vehicles + 3 rubble piles + 8 lamp bases), then registers one collider per dynamic actor against the same group. Native Arcade separation resolves contacts at fixed 60 Hz, including sliding along faces. Static bodies need no updates or custom integration. Arcade and scene shutdown own the bodies, zones and collider; a fresh world rebuilds physics without creating a new game or texture.
-- Asphalt, sidewalks, small weeds, litter, visual shadows and the projected lamp poles are walkable; only the explicitly designated footprints are solid. Building interiors and doors are not accessible. The deliberately rectangular bodies are conservative around vehicle corners and rubble. Day 5 adds pickup interactions without changing the shared collision geometry. No tilemap, lighting or new dependencies are included. The shared layout is the source of truth for both art and collisions; future authored maps can replace the temporary renderer and body definitions without changing Player or the React host.
+- Asphalt, sidewalks, small weeds, litter, visual shadows and the projected lamp poles are walkable; only the explicitly designated footprints are solid. Building interiors and doors are not accessible. The deliberately rectangular bodies are conservative around vehicle corners and rubble. Day 5 adds pickup interactions without changing the shared collision geometry. No tilemap or new dependencies are included; ambient lighting is layered separately in Day 9. The shared layout is the source of truth for both art and collisions; future authored maps can replace the temporary renderer and body definitions without changing Player or the React host.
 
 
 ## Interaction and inventory foundation
@@ -99,7 +99,7 @@ Scene keys are centralized and passed to native `scene.start`. Boot is intention
 
 - `enemyConfig.ts` centralizes one four-waypoint east-street patrol starting at (940, 350), 22×22 Arcade body, patrol/investigate/chase/search speeds of 42/70/124/58 world px/s, 850 ms patrol pause and sight-loss grace, 1,500 ms investigation dwell and 2,200 ms search dwell. The chase stops within 27 px of a confirmed visible target; the separate attack rule can interrupt pursuit and apply health damage. There is no player–enemy body collider. The original procedural rust-coat silhouette is distinct from the Player, with muted tints for investigation/search and chase. Optional FOV and state debug visuals are configured off by default.
 - `EnemyAISystem` has no Phaser dependencies. IDLE pauses at a waypoint, PATROL follows the next point, INVESTIGATE moves to a recent sound and scans briefly, CHASE uses only confirmed visible positions and maintains the last seen point for the configured loss grace, and SEARCH goes to that remembered point and scans before returning to PATROL. Confirmed sight can interrupt every other state. A newer audible sound may retarget investigation; sound alone never enters CHASE. SEARCH prioritizes visual memory. An inaccessible or overly long (7.5 s) patrol/investigation/search leg is skipped or ends in a bounded stationary search. No hidden player coordinates are supplied to the state machine.
-- `EnemyPerceptionSystem` evaluates distance, normalized forward dot product (110° full FOV, 185 px sight range), and an inclusive segment–rectangle occlusion check using the shared 22 solid footprints. Buildings, vehicles, rubble and lamp bases block vision. The player can be seen while stationary if within the cone and unobstructed. A physical body requires additional clearance; visual sight is a center-to-center segment without that margin.
+- `EnemyPerceptionSystem` evaluates distance, normalized forward dot product (110° full FOV, 185 px daytime sight range), and an inclusive segment–rectangle occlusion check using the shared 22 solid footprints. Buildings, vehicles, rubble and lamp bases block vision. The player can be seen while stationary if within the cone and unobstructed. A physical body requires additional clearance; visual sight is a center-to-center segment without that margin.
 - `PlayerNoiseSystem` records a typed recent footstep event after actual player displacement in POST_UPDATE, using the movement mode returned by Player rather than reading its keyboard internals. Walking radius 62 px, sprint radius 160 px; cadence 350/200 ms respectively, expiry 850 ms on the simulation clock. No event for stationary/blocked movement. Hearing is deliberately radial and can pass through solids; it is not audio playback or confirmed sight. Only newer event IDs retarget the AI, and the model is scene-local.
 - `ObstacleGeometry` shares the layout rectangles with the interaction reachability check and supports body-clearance segment tests. Normal steering follows a clear direct leg; a blocked leg tests at most two adjacent corners of the first inflated rectangle. It prefers a complete local route, otherwise a clear progress-making corner sequence before replanning. The actor retains a selected corner rather than switching every frame, steps back into clearance if touching a face, and uses an actual-position progress watchdog (450 ms) and 300 ms retry interval when a route is unavailable. Native Arcade bounds/colliders remain the authority: no teleporting, global graph, A* or external navigation package. Complex multi-obstacle paths are not guaranteed; impossible legs are abandoned, and future navigation may require a proper map graph.
 - `Wanderer` independently owns sprite velocity, facing, the pure AI and perception objects, current local route and optional debug drawing. Velocity is pixels/second, not delta-scaled; approach speed is capped against remaining leg distance. WorldScene creates a fresh instance with the shared static group, samples the player and recent noise before each physics update, stops both bodies on a run ending, and discards the enemy reference at shutdown. Phaser owns display/body/collider teardown; no extra game, global listener or second simulation loop. The detached snapshot supports test observation only, not imperative production control.
@@ -113,13 +113,31 @@ Scene keys are centralized and passed to native `scene.start`. Boot is intention
 - Visual feedback is non-graphic: warm tint during a Wanderer attack, a restrained player tint for 200 ms, and camera-fixed HIT/HP text for 450 ms. Repeated hits replace the previous expiry; feedback clears at run end and all objects are scene-owned. No screen shake, flashing overlays, new assets, global timers or React state.
 - Pure tests cover exact timing, equal hit counts at 30/60 Hz, long deltas, range, states, visibility and shared obstruction geometry, cancellation, health clamps, restoration and pending attacks on ended runs. Native browser tests inspect actual Arcade velocity, feedback objects, HP, cooldown and frozen/restarted scene, using only the existing development-only fixture for controlled scenario placement and elapsed time.
 
+## Day–night cycle, visibility and perception (Day 9)
+
+- `dayNightConfig.ts` defines the ordered four phases and clock anchors. The originally suggested 20-minute cycle would make dawn unreachable with the current finite supplies and survival balance. The user explicitly approved a **12-minute** blockout cycle, proportional to the original timing with the final sixth of the night period reserved for dawn. No survival rates, pickups, inventory capacities or enemy movement speeds changed.
+
+  | Phase | Active simulation duration | Fictional clock |
+  | --- | --- | --- |
+  | DAY | 7 min 12 s | 08:00–18:00 |
+  | EVENING | 1 min 12 s | 18:00–20:00 |
+  | NIGHT | 3 min | 20:00–06:00 |
+  | DAWN | 36 s | 06:00–08:00 |
+
+- `DayNightSystem` is a pure scene-local simulation clock. It validates phase durations and ordered clock anchors, uses compensated elapsed-time addition, wraps in constant time using modulo, and returns the count of phase boundaries crossed (including full cycles). The final phase, progress and night factor are sampled synchronously by consumers on each scene update; no queued events, real-time timers or new global listeners. Clock display interpolates linearly inside each phase to keep natural clock anchors despite unequal phase durations. This means the fictional clock advances at different rates per phase, deliberately. Hour/minute formatting is 12-hour AM/PM. Smoothstep interpolation raises darkness from 0 to 1 during evening and reverses it at dawn; full day/night remain constant.
+- `AmbientLighting` caches one 512×512 procedural RGBA canvas texture (~1 MiB) per Phaser game. A single 2048×2048 world-space image follows the player after Arcade Physics, including near camera clamps. It is invisible by day; the same night factor controls its alpha all cycle. A blue-black radial gradient retains 22% darkness near the player (48 px) and ramps to 76% at 220 px. This visually reduces distant detail without adding a stealth variable, fake colliders, expensive dynamic lights or external assets. The Wanderer is now below the shade layer; player and camera-fixed HUD remain legible. No objects are recreated on phase transitions.
+- `EnemyPerceptionSystem` interpolates sight radius from 185 px to 220 px with the same darkness factor. It retains the 110° FOV and existing segment/rectangle occlusion, independent 62/160 px walking/sprinting hearing and unchanged AI/chase speeds. Wanderer receives the factor per update without rebuilding its perception or AI objects. Night does not imply automatic knowledge of the player; attack eligibility still requires confirmed sight and close reach.
+- `TimeHud` is native Phaser text with a small camera-fixed panel on the upper left: AM/PM time plus DAY/BRIGHT, EVENING/DIM, NIGHT/DARK or DAWN/DIM. It only updates text when the displayed minute or phase changes; no React render is involved.
+- WorldScene creates one clock, one lighting instance and one HUD per run. Survival advances first and now returns the actual alive interval consumed by that update (including the exact lethal instant); DayNightSystem and the existing simulation clock advance by that amount. Both depletion and attack deaths pause the clock, and scene pause naturally suspends updates. Menu exit and shutdown pause/drop the scene-local clock; restart constructs fresh time, lighting and actors. Scene teardown destroys all display objects; the cached texture remains game-owned across scene restarts and is released on game destroy.
+- Pure tests cover exact boundaries, large/multi-cycle deltas, equivalent 30/60 Hz progression, monotonic smooth lighting, pausing, config validation, adaptive sight with occlusion and independent hearing, and exact alive elapsed duration. Browser cases inspect actual native render objects, HUD, one clock/shade, adaptive pursuit and attacks, game-over freeze and clean scene/React restart. A development-only fixture accelerates the clock through all phases for visual inspection, while another test collects and uses the existing pickups with real keyboard events and advances the whole simulation across a full 12-minute cycle to prove reachability. No production debug hooks or timing shortcuts.
+
 ## Planned communication
 
 Use an explicitly typed event/command boundary between React and Phaser. Phaser is the authority for gameplay state. Immutable, serializable snapshots can drive React HUD state; UI commands such as pause or item selection will be validated and applied by the engine. Never mirror the entire simulation in React or put Phaser runtime objects in persistence. Subscribe/unsubscribe at the lifecycle boundary. Introduce a shared state library only when actual needs justify it.
 
 ## Planned systems
 
-Build on the existing world, interaction, inventory, survival and Wanderer foundation incrementally: player combat, additional AI, day/night, audio, radio, and save/load. Keep pure rules testable separately from Phaser when practical; prevent cycles between UI and engine. Future saves will store versioned serializable data using LocalStorage, not live engine objects. No future-system stubs are included in Day 8.
+Build on the existing world, interaction, inventory, survival and Wanderer foundation incrementally: player combat, additional AI, audio, radio, and save/load. Keep pure rules testable separately from Phaser when practical; prevent cycles between UI and engine. Future saves will store versioned serializable data using LocalStorage, not live engine objects. No future-system stubs are included in Day 9.
 
 ## Quality checks
 
