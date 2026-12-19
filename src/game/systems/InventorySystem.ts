@@ -1,0 +1,55 @@
+import { ITEM_DEFINITIONS, type ItemId } from '@/game/config/itemConfig';
+
+export interface InventoryStack {
+  readonly itemId: ItemId;
+  readonly quantity: number;
+}
+
+export interface InventorySnapshot {
+  readonly capacity: number;
+  readonly stacks: readonly InventoryStack[];
+}
+
+/** Slot-based inventory. No Phaser objects, rendering or scene dependencies. */
+export class InventorySystem {
+  private readonly stacks: InventoryStack[] = [];
+
+  constructor(readonly capacity: number) {
+    if (!Number.isSafeInteger(capacity) || capacity < 0) {
+      throw new Error('Inventory capacity must be a non-negative integer.');
+    }
+  }
+
+  /** All-or-nothing insertion: fill existing stacks, then allocate new slots. */
+  tryAdd(itemId: ItemId, quantity = 1): boolean {
+    if (!Number.isSafeInteger(quantity) || quantity <= 0) return false;
+    const definition = ITEM_DEFINITIONS[itemId];
+    const limit = definition.stackable ? definition.maxStack : 1;
+    let room = (this.capacity - this.stacks.length) * limit;
+    for (const stack of this.stacks) {
+      if (stack.itemId === itemId) room += limit - stack.quantity;
+    }
+    if (quantity > room) return false;
+
+    let remaining = quantity;
+    for (let i = 0; i < this.stacks.length && remaining > 0; i++) {
+      const stack = this.stacks[i];
+      if (stack.itemId !== itemId) continue;
+      const added = Math.min(remaining, limit - stack.quantity);
+      if (added === 0) continue;
+      this.stacks[i] = { itemId, quantity: stack.quantity + added };
+      remaining -= added;
+    }
+    while (remaining > 0) {
+      const added = Math.min(limit, remaining);
+      this.stacks.push({ itemId, quantity: added });
+      remaining -= added;
+    }
+    return true;
+  }
+
+  /** Detached, serializable state; mutating a returned array cannot affect inventory. */
+  snapshot(): InventorySnapshot {
+    return { capacity: this.capacity, stacks: this.stacks.map(stack => ({ ...stack })) };
+  }
+}

@@ -147,3 +147,35 @@ The existing Phaser bundle-size warning and npm proxy/NO_COLOR environment notic
 ### Limitations and future scope
 
 The environment remains a fixed-size, top-down rectangular blockout. Vehicle corners and rubble footprints are conservative, not exact irregular silhouettes. Final tilemaps, art, animation, interior spaces, dynamic obstacles and advanced collision shapes are out of scope. No interactable objects, enemies, combat, survival attributes, inventory, radio, lighting simulation, weather, save/load or additional locations were implemented. No Day 5 work started.
+
+## Day 5 — Interaction and item collection systems (2026-12-19)
+
+### Scope and implementation
+
+- Inspected clean `main` at Day 4 commit `ae639a80e1d456887b8c468953407414e103cadb`, fetched the matching remote, and reviewed the native scene lifecycle, player, input, renderer, collisions and browser fixture. Preserved the 1280×720 world, 640×360 viewport, all static collision footprints, movement, sprinting and camera behavior.
+- Added a reusable `Interactable` contract and `InteractionSystem`. Nearest eligible object is selected by squared center distance within an inclusive configurable 44px radius, with deterministic ID tie-breaking, stale/unavailable selection rejection and a native segment-to-solid-footprint reachability check. Collected objects are unregistered. A scene-owned E key receives one non-repeating key-down action per intentional press, including short taps between frames; held and repeated E do not auto-collect.
+- Centralized item definitions (Canned Food / food / max 3, Water Bottle / water / max 2, Medical Supplies / medical / max 2), 11 unique pickup placements, interaction radius and three-slot inventory capacity. The limited capacity is intentional to exercise stacking and rejection; it measures occupied stacks, not total units.
+- `InventorySystem` stores typed plain-data stacks independent of rendering. Inserts are atomic, fill existing matching stacks before allocating new slots, and fail without mutation if the entire quantity cannot fit. Detached snapshots are serializable; a full slot count still allows filling compatible partial stacks. World pickup destruction happens only after successful insertion; rejected items remain available.
+- Created three original 18×18 procedural pixel-art textures, one reusable selection outline, a camera-fixed prompt, 2.2-second success/full feedback and a compact pack summary. Text changes only on selection or inventory changes; no external assets, added packages, per-frame display-object allocation, global state or complex inventory screen.
+- WorldScene assembles the systems and clears its key callback, movement/interaction update listeners and object registry on shutdown. The scene owns the run inventory, and restart restores all pickups and an empty pack. Native scene teardown destroys display objects; reusable textures persist only for the game lifetime. Accessibility control text now includes E.
+- Extended the existing browser fixture with read-only inventory snapshots, live pickup image IDs and actually rendered text. Added three keyboard-driven browser tests and three engine-independent rule/layout tests. All new browser journeys use real keyboard movement and actual physics rather than teleporting, including a full-pack overflow attempt across the street.
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| TypeScript / ESLint | Passed, zero errors or lint warnings |
+| Playwright suite | 15/15 passed in 1.2 minutes (12 browser tests plus 3 engine-independent tests) |
+| Proximity and selection | Prompt appears/disappears with movement; nearest item changes in overlapping ranges; out-of-range and repeated E do nothing; inclusive boundary, unavailable objects, reachability, ties and unregistering covered by rule tests |
+| Resource collection | Actual scene inventory snapshot, pickup image removal, feedback and displayed resource quantities verified; same object cannot be collected again |
+| Stack and capacity | Actual street traversal fills three distinct slots, increases Food to 3 despite full slots, then refuses extra Food and leaves it in world. Pure tests cover new stack allocation, bulk atomic rejection, partial stack space, invalid quantities, zero capacity and detached serializable state |
+| Lifecycle and Day 1–4 regression | All nine existing tests passed, including real player displacement, collisions, camera and world edges, menu/restart, one instance and listener cleanup. Day 5 restart restores all 11 pickup images and an empty inventory |
+| Production build | Passed; 52 modules transformed; 4.76 s; JS 1454.47 KB / 410.47 KB gzip |
+| Production preview browser | HTTP 200, one 640×360 canvas, keyboard approach and collection, three distinct inventory quantities, full-pack rejection at Food 3/Water 1/Med 1 with pickup still rendered, Escape/Enter restores menu and original spawn; zero console/page errors or failed resource requests |
+| Manual visual review | Inspected production captures of nearest-item outline, pickup prompt, +1 feedback, disappearing collected pickup, readable pack summary, all three distinct quantities and full-pack warning with retained item. No final artwork claimed |
+
+The production build still emits the existing non-blocking Phaser chunk-size warning. Headless Chromium 158.0.8127.0 was used; npm proxy and NO_COLOR environment notices are unchanged. Production was served locally, not deployed. No dependency changes or externally generated assets.
+
+### Limitations and future scope
+
+Interaction range, item stack maxima and slot capacity are configurable prototype values. Pickups are fixed outdoor single-unit resources; all three types stack. There is no drop/use action, item consumption, hunger or health mechanics, enemy AI, combat, crafting, trading, radio, shelter, weather, day/night, save/load, multiple locations or final artwork. The compact HUD is not a full inventory screen. No Day 6 work was started.

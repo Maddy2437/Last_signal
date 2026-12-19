@@ -1,0 +1,78 @@
+import type { Scene, GameObjects } from 'phaser';
+import { ITEM_DEFINITIONS, ITEM_IDS } from '@/game/config/itemConfig';
+import type { Interactable, InteractionResult } from '@/game/objects/Interactable';
+import { ensureItemTexture } from '@/game/objects/ItemPickup';
+import type { InventorySnapshot } from '@/game/systems/InventorySystem';
+
+const FONT = { fontFamily: 'monospace', fontSize: '10px', color: '#c0d2ba' };
+
+/** Camera-fixed native HUD. Only state changes update text; one reusable world marker. */
+export class InteractionHud {
+  private readonly promptPanel: GameObjects.Rectangle;
+  private readonly promptText: GameObjects.Text;
+  private readonly marker: GameObjects.Rectangle;
+  private readonly feedbackPanel: GameObjects.Rectangle;
+  private readonly feedbackText: GameObjects.Text;
+  private readonly summary: GameObjects.Text;
+  private readonly quantities: GameObjects.Text[];
+  private target?: Interactable;
+  private feedbackUntil = 0;
+
+  constructor(scene: Scene, inventory: InventorySnapshot) {
+    this.marker = scene.add.rectangle(0, 0, 22, 22, 0x000000, 0)
+      .setStrokeStyle(1, 0xb6c8a6, 0.9).setDepth(4).setVisible(false);
+
+    this.promptPanel = scene.add.rectangle(320, 306, 300, 26, 0x111a16, 0.97)
+      .setStrokeStyle(1, 0x687e6d).setScrollFactor(0).setDepth(11).setVisible(false);
+    this.promptText = scene.add.text(320, 306, '', { ...FONT, fontSize: '11px', fontStyle: 'bold' })
+      .setName('interaction-prompt').setOrigin(0.5).setScrollFactor(0).setDepth(12).setVisible(false);
+
+    this.feedbackPanel = scene.add.rectangle(320, 276, 292, 20, 0x101713, 0.94)
+      .setScrollFactor(0).setDepth(11).setVisible(false);
+    this.feedbackText = scene.add.text(320, 276, '', { ...FONT, fontStyle: 'bold' })
+      .setName('collection-feedback').setOrigin(0.5).setScrollFactor(0).setDepth(12).setVisible(false);
+
+    scene.add.rectangle(8, 331, 320, 23, 0x101713, 0.97)
+      .setOrigin(0).setStrokeStyle(1, 0x526658).setScrollFactor(0).setDepth(11);
+    this.summary = scene.add.text(16, 342, '', { ...FONT, fontStyle: 'bold' })
+      .setName('inventory-summary').setOrigin(0, 0.5).setScrollFactor(0).setDepth(12);
+    this.quantities = ITEM_IDS.map((id, index) => {
+      const x = 107 + index * 72;
+      scene.add.image(x, 342, ensureItemTexture(scene, id)).setScale(0.8).setScrollFactor(0).setDepth(12);
+      return scene.add.text(x + 11, 342, '', FONT)
+        .setName('inventory-count:' + id).setOrigin(0, 0.5).setScrollFactor(0).setDepth(12);
+    });
+    this.updateInventory(inventory);
+  }
+
+  updateInventory(inventory: InventorySnapshot): void {
+    this.summary.setText('PACK ' + inventory.stacks.length + '/' + inventory.capacity);
+    ITEM_IDS.forEach((id, index) => {
+      const quantity = inventory.stacks.reduce((total, stack) => total + (stack.itemId === id ? stack.quantity : 0), 0);
+      this.quantities[index].setText(ITEM_DEFINITIONS[id].shortName + ' ' + quantity);
+    });
+  }
+
+  updateTarget(target: Interactable | undefined): void {
+    if (target === this.target) return;
+    this.target = target;
+    this.promptText.setText(target ? '[E] ' + target.prompt : '').setVisible(Boolean(target));
+    this.promptPanel.setVisible(Boolean(target));
+    this.marker.setVisible(Boolean(target));
+    if (target) this.marker.setPosition(target.x, target.y);
+  }
+
+  showFeedback(result: InteractionResult, now: number): void {
+    this.feedbackText.setText(result.message)
+      .setColor(result.status === 'success' ? '#c0d2ba' : '#d9ba85').setVisible(true);
+    this.feedbackPanel.setVisible(true);
+    this.feedbackUntil = now + 2200;
+  }
+
+  updateFeedback(now: number): void {
+    if (this.feedbackText.visible && now >= this.feedbackUntil) {
+      this.feedbackText.setVisible(false);
+      this.feedbackPanel.setVisible(false);
+    }
+  }
+}

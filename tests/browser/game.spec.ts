@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import type { PlayerSnapshot } from './fixture';
 import { STREET_LAYOUT, STREET_OBSTACLES } from '../../src/game/config/streetLayout';
 
+import { STREET_PICKUPS, INTERACTION_RADIUS, INVENTORY_CAPACITY } from '../../src/game/config/itemConfig';
 function collectErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -403,5 +404,145 @@ test('streetlight bases are solid but the adjoining sidewalk remains navigable',
   });
   const bypass = await travelUntil(page, ['d'], p => p.body.left > lamp.x + lamp.width + 2);
   expect(bypass.body.top).toBeCloseTo(lamp.y + lamp.height, 3);
+  expect(errors).toEqual([]);
+});
+
+async function interactionSnapshot(page: Page) {
+  const snapshot = await page.evaluate(() => window.interactionSnapshot());
+  if (!snapshot) throw new Error('World inventory is not active.');
+  return snapshot;
+}
+
+async function expectPrompt(page: Page, prompt: string | null) {
+  await expect.poll(async () => (await interactionSnapshot(page)).prompt).toBe(prompt);
+}
+
+async function collectPickup(page: Page, id: string, expectedFeedback: string) {
+  await page.keyboard.press('e');
+  await expect.poll(async () => (await interactionSnapshot(page)).pickupIds).not.toContain(id);
+  expect((await interactionSnapshot(page)).feedback).toBe(expectedFeedback);
+}
+
+test('proximity prompt appears, disappears and selects the nearest eligible object; out-of-range presses do nothing', async ({ page }) => {
+  const errors = await enterWorld(page);
+  const initial = await interactionSnapshot(page);
+  expect(initial.inventory).toEqual({ capacity: INVENTORY_CAPACITY, stacks: [] });
+  expect(initial.pickupIds).toEqual(STREET_PICKUPS.map(o => o.id).sort());
+  expect(initial.summary).toBe('PACK 0/3');
+  expect(initial.quantities).toEqual(['Food 0', 'Water 0', 'Med 0']);
+  await expectPrompt(page, null);
+  await page.keyboard.press('e');
+  expect(await interactionSnapshot(page)).toEqual(initial);
+
+  await travelUntil(page, ['w'], p => p.y < 305);
+  await expectPrompt(page, '[E] PICK UP — CANNED FOOD');
+  await travelUntil(page, ['s'], p => p.y > 323);
+  await expectPrompt(page, null);
+  // Holding E first outside of range must not collect upon entering the radius.
+  await withKeys(page, ['e'], async () => {
+    await travelUntil(page, ['w'], p => p.y < 282);
+    await expectPrompt(page, '[E] PICK UP — CANNED FOOD');
+    await page.keyboard.down('e'); // native repeat event
+    await waitForSteps(page, 5);
+    expect((await interactionSnapshot(page)).inventory.stacks).toEqual([]);
+  });
+  // Both pickups are within range; movement changes the nearest.
+  await travelUntil(page, ['d'], p => p.x > 665);
+  await expectPrompt(page, '[E] PICK UP — WATER BOTTLE');
+  const near = await playerSnapshot(page);
+  expect(Math.hypot(near.x - 640, near.y - 268)).toBeLessThanOrEqual(INTERACTION_RADIUS);
+  expect(Math.hypot(near.x - 680, near.y - 268)).toBeLessThanOrEqual(INTERACTION_RADIUS);
+  await collectPickup(page, 'residence-water', '+1 Water Bottle');
+  const collected = await interactionSnapshot(page);
+  expect(collected.pickupIds).toContain('residence-food');
+  expect(collected.inventory.stacks).toEqual([{ itemId: 'water-bottle', quantity: 1 }]);
+  expect(collected.quantities).toEqual(['Food 0', 'Water 1', 'Med 0']);
+  expect(errors).toEqual([]);
+});
+
+test('intentional E press collects only once, holding E cannot collect the next item, and restart resets state', async ({ page }) => {
+  const errors = await enterWorld(page);
+  await travelUntil(page, ['w'], p => p.y < 299);
+  await expectPrompt(page, '[E] PICK UP — CANNED FOOD');
+  await withKeys(page, ['e'], async () => {
+    await expect.poll(async () => (await interactionSnapshot(page)).pickupIds).not.toContain('residence-food');
+    expect((await interactionSnapshot(page)).inventory.stacks).toEqual([{ itemId: 'canned-food', quantity: 1 }]);
+    await travelUntil(page, ['d'], p => p.x > 674);
+    await expectPrompt(page, '[E] PICK UP — WATER BOTTLE');
+    // Explicit repeat keydown events and sustained movement while E stays held.
+    for (let i = 0; i < 3; i++) await page.keyboard.down('e');
+    await waitForSteps(page, 20);
+    const held = await interactionSnapshot(page);
+    expect(held.pickupIds).toContain('residence-water');
+    expect(held.inventory.stacks).toEqual([{ itemId: 'canned-food', quantity: 1 }]);
+  });
+  await collectPickup(page, 'residence-water', '+1 Water Bottle');
+  await travelUntil(page, ['a'], p => p.x < 642);
+  await expectPrompt(page, null);
+  const before = (await interactionSnapshot(page)).inventory;
+  await page.keyboard.press('e');
+  await page.keyboard.press('e');
+  expect((await interactionSnapshot(page)).inventory).toEqual(before);
+  await expect.poll(async () => (await interactionSnapshot(page)).feedback, { timeout: 5_000 }).toBeNull();
+  await page.keyboard.press('Escape');
+  await expect.poll(() => page.evaluate(() => window.lifecycleSnapshot().activeScenes)).toEqual(['MenuScene']);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => window.lifecycleSnapshot().activeScenes)).toEqual(['WorldScene']);
+  await expect.poll(async () => (await interactionSnapshot(page)).pickupIds).toHaveLength(STREET_PICKUPS.length);
+  const reset = await interactionSnapshot(page);
+  expect(reset.inventory.stacks).toEqual([]);
+  expect(reset.summary).toBe('PACK 0/3');
+  expect(reset.prompt).toBeNull();
+  expect(reset.feedback).toBeNull();
+  expect((await page.evaluate(() => window.lifecycleSnapshot())).created).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('real street traversal collects three resource types, stacks despite full slots and rejects overflow without deleting pickup', async ({ page }) => {
+  test.setTimeout(60_000);
+  const errors = await enterWorld(page);
+  await travelUntil(page, ['w'], p => p.y < 299);
+  await collectPickup(page, 'residence-food', '+1 Canned Food');
+  await travelUntil(page, ['d'], p => p.x > 674);
+  await collectPickup(page, 'residence-water', '+1 Water Bottle');
+  await travelUntil(page, ['s'], p => p.y > 359);
+  // Reach the southern medical placement via the clear main road.
+  await travelUntil(page, ['d'], p => p.x > 698);
+  await travelUntil(page, ['s'], p => p.y > 421);
+  await expectPrompt(page, '[E] PICK UP — MEDICAL SUPPLIES');
+  await collectPickup(page, 'service-medical', '+1 Medical Supplies');
+  expect((await interactionSnapshot(page)).summary).toBe('PACK 3/3');
+  expect((await interactionSnapshot(page)).quantities).toEqual(['Food 1', 'Water 1', 'Med 1']);
+
+  // Slot count is full, but Food still has two free units in its existing stack.
+  await travelUntil(page, ['a'], p => p.x < 619);
+  await collectPickup(page, 'diner-food', '+1 Canned Food');
+  expect((await interactionSnapshot(page)).quantities).toEqual(['Food 2', 'Water 1', 'Med 1']);
+  await travelUntil(page, ['w'], p => p.y < 361);
+  await travelUntil(page, ['a'], p => p.x < 557);
+  await travelUntil(page, ['w'], p => p.y < 296);
+  await collectPickup(page, 'market-food', '+1 Canned Food');
+  const full = await interactionSnapshot(page);
+  expect(full.inventory.stacks).toEqual([
+    { itemId: 'canned-food', quantity: 3 },
+    { itemId: 'water-bottle', quantity: 1 },
+    { itemId: 'medical-supplies', quantity: 1 },
+  ]);
+  expect(full.summary).toBe('PACK 3/3');
+  expect(full.quantities).toEqual(['Food 3', 'Water 1', 'Med 1']);
+
+  // Use the center lane rather than crossing the parked car/rubble footprints.
+  await travelUntil(page, ['s'], p => p.y > 357);
+  await travelUntil(page, ['a', 'Shift'], p => p.x < 225);
+  await travelUntil(page, ['w'], p => p.y < 298);
+  await expectPrompt(page, '[E] PICK UP — CANNED FOOD');
+  await page.keyboard.press('e');
+  await expect.poll(async () => (await interactionSnapshot(page)).feedback).toBe('Inventory full — item left in place');
+  const rejected = await interactionSnapshot(page);
+  expect(rejected.inventory).toEqual(full.inventory);
+  expect(rejected.pickupIds).toEqual(full.pickupIds);
+  expect(rejected.pickupIds).toContain('clinic-food');
+  expect(rejected.prompt).toBe('[E] PICK UP — CANNED FOOD');
+  expect(rejected.quantities).toEqual(full.quantities);
   expect(errors).toEqual([]);
 });

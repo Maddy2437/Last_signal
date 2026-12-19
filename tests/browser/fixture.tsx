@@ -8,6 +8,9 @@ import { createRoot } from 'react-dom/client';
 import { GameCanvas } from '@/components/GameCanvas';
 import { Player } from '@/game/entities/Player';
 import { SCENE_KEYS } from '@/game/config/sceneKeys';
+import { WorldScene } from '@/game/scenes/WorldScene';
+import { ITEM_IDS } from '@/game/config/itemConfig';
+import type { InventorySnapshot } from '@/game/systems/InventorySystem';
 import '@/styles/index.css';
 
 const games: Phaser.Game[] = [];
@@ -129,15 +132,47 @@ function readPlayer(): PlayerSnapshot | null {
   };
 }
 
+export type InteractionSnapshot = {
+  inventory: InventorySnapshot;
+  pickupIds: string[];
+  prompt: string | null;
+  feedback: string | null;
+  summary: string | null;
+  quantities: (string | null)[];
+};
+
+function readInteraction(): InteractionSnapshot | null {
+  const current = activeWorld();
+  if (!current || !(current.scene instanceof WorldScene)) return null;
+  const inventory = current.scene.getInventorySnapshot();
+  if (!inventory) return null;
+  const text = (name: string) => {
+    const object = current.scene.children.getByName(name);
+    return object instanceof Phaser.GameObjects.Text && object.visible ? object.text : null;
+  };
+  return {
+    inventory,
+    pickupIds: current.scene.children.list
+      .filter(object => object.active && object.name.startsWith('pickup:'))
+      .map(object => object.name.slice(7)).sort(),
+    prompt: text('interaction-prompt'),
+    feedback: text('collection-feedback'),
+    summary: text('inventory-summary'),
+    quantities: ITEM_IDS.map(id => text('inventory-count:' + id)),
+  };
+}
+
 declare global {
   interface Window {
     lifecycleSnapshot(): LifecycleSnapshot;
     playerSnapshot(): PlayerSnapshot | null;
+    interactionSnapshot(): InteractionSnapshot | null;
     advanceGameFrames(frameMs: number, frames: number): { dx: number; dy: number; steps: number };
   }
 }
 
 window.playerSnapshot = readPlayer;
+window.interactionSnapshot = readInteraction;
 
 // Test-only: drive the actual engine with deterministic frame deltas while
 // the native loop sleeps, then resume it. Nothing is exposed in production.

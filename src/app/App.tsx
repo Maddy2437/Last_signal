@@ -6,7 +6,7 @@ export default function App() {
     <main className="h-dvh w-full overflow-hidden bg-[#080c0a]">
       <h1 className="sr-only">{PROJECT.title}</h1>
       <p id="game-controls" className="sr-only">
-        {PROJECT.tagline} Press Enter to start, use WASD or arrow keys to move, Shift to sprint, and Escape to return to the menu.
+        {PROJECT.tagline} Press Enter to start, use WASD or arrow keys to move, Shift to sprint, E to interact with nearby resources, and Escape to return to the menu.
       </p>
       <GameCanvas />
     </main>
