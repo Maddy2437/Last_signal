@@ -13,6 +13,11 @@ export interface EnemyConfig {
   readonly maxTravelMs: number;
   readonly arrivalRadius: number;
   readonly chaseStopRadius: number;
+  readonly attackRange: number;
+  readonly attackDamage: number;
+  readonly attackCooldownMs: number;
+  readonly attackDurationMs: number;
+  readonly attackWindupMs: number;
   readonly sightRadius: number;
   readonly fieldOfViewDegrees: number;
   readonly scanRadiansPerSecond: number;
@@ -34,6 +39,11 @@ export const WANDERER_CONFIG: EnemyConfig = {
   maxTravelMs: 7500,
   arrivalRadius: 5,
   chaseStopRadius: 27,
+  attackRange: 32,
+  attackDamage: 15,
+  attackCooldownMs: 1500,
+  attackDurationMs: 350,
+  attackWindupMs: 175,
   sightRadius: 185,
   fieldOfViewDegrees: 110,
   scanRadiansPerSecond: 1.8,

@@ -4,7 +4,7 @@
 
 React owns the application shell, Phaser host lifetime and future application overlays. The interaction prompt, pack summary, survival HUD and run-ended overlay are Phaser-native. Phaser owns game rendering, native scenes, the development world, physics, entities and simulation state. Do not implement simulation or collision logic in React.
 
-Day 7 adds the first Wanderer enemy to the existing world, player, inventory and survival foundation. The four focused scenes are Boot, Preload, Menu and World. There are no external game assets; systems are implemented incrementally.
+Day 8 adds Wanderer attacks to the existing world, player, inventory, survival and enemy AI foundation. The four focused scenes are Boot, Preload, Menu and World. There are no external game assets; systems are implemented incrementally.
 
 ## Current layout
 
@@ -18,7 +18,7 @@ src/
     entities/          Player and Wanderer Arcade sprites and movement behavior
     input/             Movement input contract and keyboard implementation
     objects/           Interactable contract and resource pickup objects
-    systems/           Independent interaction, inventory, survival, AI, perception and sound rules
+    systems/           Independent interaction, inventory, survival, AI, perception, sound and attack rules
     ui/                Phaser-native interaction, pack and survival HUDs
     scenes/            Boot, Preload, Menu and World
     world/             Procedural street renderer, obstacle geometry and static collision setup
@@ -41,8 +41,8 @@ Phaser 3.90.0's installed runtime omitted removal of its global visibility/focus
 
 - Fixed logical viewport: 640×360; aspect ratio 16:9.
 - `Phaser.Scale.FIT` and `CENTER_BOTH` inside a full-viewport React container. Phaser's native Scale Manager reacts to resizing, preserves the internal dimensions, and letterboxes or pillarboxes excess space. Fractional scaling maximizes the available area at the cost of uneven pixel sizing at non-integer zoom. The canvas uses nearest-neighbor pixel-art rendering; antialiasing is disabled and texture positions round to whole pixels.
-- `Phaser.AUTO` selects WebGL where available, falling back to Canvas. Arcade Physics uses zero gravity, debug disabled and explicit fixed stepping at 60 Hz. WorldScene uses two dynamic actor bodies and 22 immovable static bodies in one group, connected by one actor-to-static-group collider per actor. No player–enemy collider or damage system exists yet. Audio is disabled until there is an actual audio use case.
-- WorldScene advances survival, samples player input and updates the Wanderer before each physics update; the other scenes do not advance survival. No unnecessary external asset requests occur.
+- `Phaser.AUTO` selects WebGL where available, falling back to Canvas. Arcade Physics uses zero gravity, debug disabled and explicit fixed stepping at 60 Hz. WorldScene uses two dynamic actor bodies and 22 immovable static bodies in one group, connected by one actor-to-static-group collider per actor. Actor-to-actor bodies are nonblocking; attack range and movement stopping are handled separately. Audio is disabled until there is an actual audio use case.
+- WorldScene advances survival, samples player input and updates the Wanderer and attack system before each physics update; the other scenes do not advance survival. No unnecessary external asset requests occur.
 
 ## Native scene flow
 
@@ -97,12 +97,21 @@ Scene keys are centralized and passed to native `scene.start`. Boot is intention
 
 ## Wanderer — enemy AI and perception
 
-- `enemyConfig.ts` centralizes one four-waypoint east-street patrol starting at (940, 350), 22×22 Arcade body, patrol/investigate/chase/search speeds of 42/70/124/58 world px/s, 850 ms patrol pause and sight-loss grace, 1,500 ms investigation dwell and 2,200 ms search dwell. The chase stops within 27 px of a confirmed visible target; no attacks, player damage or player–enemy body collision exist. The original procedural rust-coat silhouette is distinct from the Player, with muted tints for investigation/search and chase. Optional FOV and state debug visuals are configured off by default.
+- `enemyConfig.ts` centralizes one four-waypoint east-street patrol starting at (940, 350), 22×22 Arcade body, patrol/investigate/chase/search speeds of 42/70/124/58 world px/s, 850 ms patrol pause and sight-loss grace, 1,500 ms investigation dwell and 2,200 ms search dwell. The chase stops within 27 px of a confirmed visible target; the separate attack rule can interrupt pursuit and apply health damage. There is no player–enemy body collider. The original procedural rust-coat silhouette is distinct from the Player, with muted tints for investigation/search and chase. Optional FOV and state debug visuals are configured off by default.
 - `EnemyAISystem` has no Phaser dependencies. IDLE pauses at a waypoint, PATROL follows the next point, INVESTIGATE moves to a recent sound and scans briefly, CHASE uses only confirmed visible positions and maintains the last seen point for the configured loss grace, and SEARCH goes to that remembered point and scans before returning to PATROL. Confirmed sight can interrupt every other state. A newer audible sound may retarget investigation; sound alone never enters CHASE. SEARCH prioritizes visual memory. An inaccessible or overly long (7.5 s) patrol/investigation/search leg is skipped or ends in a bounded stationary search. No hidden player coordinates are supplied to the state machine.
 - `EnemyPerceptionSystem` evaluates distance, normalized forward dot product (110° full FOV, 185 px sight range), and an inclusive segment–rectangle occlusion check using the shared 22 solid footprints. Buildings, vehicles, rubble and lamp bases block vision. The player can be seen while stationary if within the cone and unobstructed. A physical body requires additional clearance; visual sight is a center-to-center segment without that margin.
 - `PlayerNoiseSystem` records a typed recent footstep event after actual player displacement in POST_UPDATE, using the movement mode returned by Player rather than reading its keyboard internals. Walking radius 62 px, sprint radius 160 px; cadence 350/200 ms respectively, expiry 850 ms on the simulation clock. No event for stationary/blocked movement. Hearing is deliberately radial and can pass through solids; it is not audio playback or confirmed sight. Only newer event IDs retarget the AI, and the model is scene-local.
 - `ObstacleGeometry` shares the layout rectangles with the interaction reachability check and supports body-clearance segment tests. Normal steering follows a clear direct leg; a blocked leg tests at most two adjacent corners of the first inflated rectangle. It prefers a complete local route, otherwise a clear progress-making corner sequence before replanning. The actor retains a selected corner rather than switching every frame, steps back into clearance if touching a face, and uses an actual-position progress watchdog (450 ms) and 300 ms retry interval when a route is unavailable. Native Arcade bounds/colliders remain the authority: no teleporting, global graph, A* or external navigation package. Complex multi-obstacle paths are not guaranteed; impossible legs are abandoned, and future navigation may require a proper map graph.
 - `Wanderer` independently owns sprite velocity, facing, the pure AI and perception objects, current local route and optional debug drawing. Velocity is pixels/second, not delta-scaled; approach speed is capped against remaining leg distance. WorldScene creates a fresh instance with the shared static group, samples the player and recent noise before each physics update, stops both bodies on a run ending, and discards the enemy reference at shutdown. Phaser owns display/body/collider teardown; no extra game, global listener or second simulation loop. The detached snapshot supports test observation only, not imperative production control.
+
+## Wanderer attack and player damage (Day 8)
+
+- `EnemyAttackSystem` is engine-independent and owned by WorldScene per run. It samples confirmed CHASE state, current center-to-center reach (inclusive 32 px), visibility, the shared geometry obstruction check and the authoritative alive state. Sight and reach are rechecked at every update, including the hit; losing sight, leaving reach or leaving CHASE cancels an active attempt. It never guesses a hidden target's position.
+- Configurable timing: 175 ms windup, 350 ms total attempt, a single 15 HP hit, and 1,500 ms cooldown measured from attempt start. Cancelled attempts retain their cooldown. Attack phases are windup, recovery, cooldown, ready and disabled. Deadlines use the same elapsed simulation clock as AI and noise, not wall-clock timers. At most one existing hit can commit in a long update; missed attacks are not queued. Observations are frame-sampled; hit timing may be quantized by up to one update.
+- WorldScene coordinates AI first, then the attack step and native movement stop while the attempt is active. Wanderer maintains a 27 px pursuit stopping radius and caps its final approach against that radius, allowing the player to move away without continuous pushing. Actors do not physically block each other (including deliberate overlap if the player walks into the enemy). Native street collisions are unchanged.
+- `SurvivalSystem.damage` is the only external health reduction API; invalid or nonpositive amounts and ended runs are rejected, health is clamped to zero, and actual lost HP is returned. Depletion and restoration remain independent; WorldScene advances depletion first on each step. Both external hit and depletion death enter the same run-ended path: disable attack, stop both actors, pause physics and camera follow, clear prompt/effects and gate movement, collection, use and further simulation. Fresh scene creation restores all state and timers; shutdown disables/discards the attack model.
+- Visual feedback is non-graphic: warm tint during a Wanderer attack, a restrained player tint for 200 ms, and camera-fixed HIT/HP text for 450 ms. Repeated hits replace the previous expiry; feedback clears at run end and all objects are scene-owned. No screen shake, flashing overlays, new assets, global timers or React state.
+- Pure tests cover exact timing, equal hit counts at 30/60 Hz, long deltas, range, states, visibility and shared obstruction geometry, cancellation, health clamps, restoration and pending attacks on ended runs. Native browser tests inspect actual Arcade velocity, feedback objects, HP, cooldown and frozen/restarted scene, using only the existing development-only fixture for controlled scenario placement and elapsed time.
 
 ## Planned communication
 
@@ -110,7 +119,7 @@ Use an explicitly typed event/command boundary between React and Phaser. Phaser 
 
 ## Planned systems
 
-Build on the existing world, interaction, inventory, survival and Wanderer foundation incrementally: combat, additional AI, day/night, audio, radio, and save/load. Keep pure rules testable separately from Phaser when practical; prevent cycles between UI and engine. Future saves will store versioned serializable data using LocalStorage, not live engine objects. No future-system stubs are included in Day 7.
+Build on the existing world, interaction, inventory, survival and Wanderer foundation incrementally: player combat, additional AI, day/night, audio, radio, and save/load. Keep pure rules testable separately from Phaser when practical; prevent cycles between UI and engine. Future saves will store versioned serializable data using LocalStorage, not live engine objects. No future-system stubs are included in Day 8.
 
 ## Quality checks
 

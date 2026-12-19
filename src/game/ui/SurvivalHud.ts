@@ -19,6 +19,8 @@ export class SurvivalHud {
     lastShown: string;
   }[];
   private readonly warning: GameObjects.Text;
+  private readonly damage: GameObjects.Text;
+  private damageUntil = 0;
   private ended = false;
 
   constructor(private readonly scene: Scene, state: SurvivalReadout) {
@@ -40,6 +42,9 @@ export class SurvivalHud {
     this.warning = scene.add.text(632, 105, '', { ...FONT, color: '#e0b67e', fontStyle: 'bold',
       backgroundColor: '#101713', padding: { x: 3, y: 2 } })
       .setName('survival-warning').setOrigin(1, 0).setScrollFactor(0).setDepth(12).setVisible(false);
+    this.damage = scene.add.text(632, 123, '', { ...FONT, color: '#e1a798', fontStyle: 'bold',
+      backgroundColor: '#101713', padding: { x: 3, y: 2 } })
+      .setName('damage-feedback').setOrigin(1, 0).setScrollFactor(0).setDepth(12).setVisible(false);
     this.update(state);
   }
 
@@ -60,6 +65,20 @@ export class SurvivalHud {
       hunger ? 'LOW HUNGER' : thirst ? 'LOW THIRST' : '';
     if (this.warning.text !== warning) this.warning.setText(warning);
     this.warning.setVisible(warning.length > 0);
+  }
+
+  showDamage(amount: number, now: number): void {
+    this.damageUntil = now + 450;
+    this.damage.setText('HIT -' + Number(amount.toFixed(1)) + ' HP').setVisible(true);
+  }
+
+  updateDamage(now: number): void {
+    if (now >= this.damageUntil) this.clearDamage();
+  }
+
+  clearDamage(): void {
+    this.damageUntil = 0;
+    this.damage.setVisible(false);
   }
 
   showGameOver(restart: () => void, menu: () => void): void {

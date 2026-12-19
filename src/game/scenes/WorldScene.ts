@@ -1,4 +1,6 @@
 import * as Phaser from 'phaser';
+import { WANDERER_CONFIG } from '@/game/config/enemyConfig';
+import { EnemyAttackSystem, type AttackSnapshot } from '@/game/systems/EnemyAttackSystem';
 import { WORLD_CONFIG } from '@/game/config/worldConfig';
 import { SCENE_KEYS } from '@/game/config/sceneKeys';
 import { Player } from '@/game/entities/Player';
@@ -24,6 +26,7 @@ export class WorldScene extends Phaser.Scene {
   private inventory?: InventorySystem;
   private survival?: SurvivalSystem;
   private wanderer?: Wanderer;
+  private attack?: EnemyAttackSystem;
 
   /** Read-only game-state boundary for future inventory consumers. */
   getInventorySnapshot(): InventorySnapshot | undefined {
@@ -36,6 +39,10 @@ export class WorldScene extends Phaser.Scene {
 
   getWandererSnapshot(): WandererSnapshot | undefined {
     return this.wanderer?.snapshot();
+  }
+
+  getAttackSnapshot(): AttackSnapshot | undefined {
+    return this.attack?.snapshot();
   }
 
   constructor() {
@@ -65,6 +72,9 @@ export class WorldScene extends Phaser.Scene {
     this.inventory = inventory;
     const survival = new SurvivalSystem();
     this.survival = survival;
+    const attack = new EnemyAttackSystem(WANDERER_CONFIG);
+    this.attack = attack;
+    let playerTintUntil = 0;
     // Reject pickups behind solid footprints even if their centers are in range.
     const interactions = new InteractionSystem(INTERACTION_RADIUS, (from, to) => geometry.clear(from, to));
     for (const placement of STREET_PICKUPS) {
@@ -121,6 +131,7 @@ export class WorldScene extends Phaser.Scene {
       leaving = true;
       player.setVelocity(0, 0);
       wanderer.stopMovement();
+      attack.disable();
       this.scene.start(SCENE_KEYS.menu);
     };
     keyboard.on('keydown-ESC', back);
@@ -135,26 +146,50 @@ export class WorldScene extends Phaser.Scene {
     };
     restartKey.on('down', tryRestart);
 
-    // One elapsed-time update, before Arcade Physics integrates velocity.
-    // A death transition freezes the world immediately and only once.
+    // One run-end path, whether elapsed depletion or an enemy hit ends it.
+    const endRun = (): void => {
+      attack.disable();
+      player.setVelocity(0, 0).clearTint();
+      wanderer.stopMovement();
+      wanderer.setAttackFeedback(false);
+      this.physics.world.pause();
+      camera.stopFollow();
+      hud.updateTarget(undefined);
+      hud.clearFeedback();
+      survivalHud.clearDamage();
+      survivalHud.showGameOver(restart, back);
+    };
+
+    // All systems share the simulation clock; no independent damage timers.
     const updatePlayer = (_time: number, delta: number): void => {
-      if (leaving || !survival.alive) return;
+      if (leaving || !survival.alive || !Number.isFinite(delta) || delta <= 0) return;
       survival.advance(delta);
-      survivalHud.update(survival);
+      simulationTime += delta;
       if (!survival.alive) {
-        player.setVelocity(0, 0);
-        wanderer.stopMovement();
-        this.physics.world.pause();
-        camera.stopFollow();
-        hud.updateTarget(undefined);
-        hud.clearFeedback();
-        survivalHud.showGameOver(restart, back);
-      } else {
-        simulationTime += delta;
-        beforeMovement = { x: player.body.center.x, y: player.body.center.y };
-        movementMode = player.updateMovement();
-        wanderer.updateBehaviour(delta, beforeMovement, noise.recent(simulationTime), simulationTime);
+        survivalHud.update(survival);
+        endRun();
+        return;
       }
+      beforeMovement = { x: player.body.center.x, y: player.body.center.y };
+      movementMode = player.updateMovement();
+      wanderer.updateBehaviour(delta, beforeMovement, noise.recent(simulationTime), simulationTime);
+      const enemy = wanderer.snapshot();
+      const result = attack.step(simulationTime, { state: enemy.state, enemy: enemy.position,
+        player: beforeMovement, visible: enemy.visible, clear: enemy.visible && geometry.clear(enemy.position, beforeMovement) }, survival);
+      if (result.active) wanderer.stopMovement();
+      wanderer.setAttackFeedback(result.active);
+      if (result.hit > 0) {
+        player.setTint(0xe4a79b);
+        playerTintUntil = simulationTime + 200;
+        survivalHud.showDamage(result.hit, simulationTime);
+      }
+      if (simulationTime >= playerTintUntil && playerTintUntil > 0) {
+        player.clearTint();
+        playerTintUntil = 0;
+      }
+      survivalHud.updateDamage(simulationTime);
+      survivalHud.update(survival);
+      if (!survival.alive) endRun();
     };
     this.events.on(Phaser.Scenes.Events.PRE_UPDATE, updatePlayer);
 
@@ -180,6 +215,8 @@ export class WorldScene extends Phaser.Scene {
       interactions.clear();
       this.inventory = undefined;
       this.survival = undefined;
+      attack.disable();
+      this.attack = undefined;
       this.wanderer = undefined;
       keyboard.off('keydown-ESC', back);
       this.events.off(Phaser.Scenes.Events.SHUTDOWN, detach);

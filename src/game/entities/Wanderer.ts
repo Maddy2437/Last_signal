@@ -87,6 +87,14 @@ export class Wanderer extends Phaser.Physics.Arcade.Sprite {
     this.setVelocity(0, 0);
   }
 
+  /** Temporary attack tint; normal state tint returns without a timer. */
+  setAttackFeedback(active: boolean): void {
+    if (active) this.setTint(0xffdfa3);
+    else if (this.decision.state === 'CHASE') this.setTint(0xf2b5a0);
+    else if (this.decision.state === 'INVESTIGATE' || this.decision.state === 'SEARCH') this.setTint(0xf4d8a6);
+    else this.clearTint();
+  }
+
   private resetRoute(): void {
     this.route = [];
     this.routeGoal = undefined;
@@ -135,7 +143,8 @@ export class Wanderer extends Phaser.Physics.Arcade.Sprite {
     if (length <= 0.01) { this.stopMovement(); return; }
     // Velocity is world px/s; Arcade integrates it once. Limit the final
     // approach so even a large render delta cannot overshoot the waypoint.
-    const speed = Math.min(this.decision.speed, length / Math.max(delta/1000, 1/60));
+    const remaining = next === target && this.decision.state === 'CHASE' ? Math.max(0, length-this.decision.stopRadius) : length;
+    const speed = Math.min(this.decision.speed, remaining / Math.max(delta/1000, 1/60));
     this.face(Math.atan2(dy, dx));
     this.commandedMotion = speed > 1;
     this.setVelocity(dx/length*speed, dy/length*speed);

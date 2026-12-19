@@ -75,6 +75,14 @@ export class SurvivalSystem implements SurvivalReadout {
     return restored;
   }
 
+  /** Apply an external gameplay hit to the existing authoritative health. */
+  damage(amount: number): number {
+    if (!this.alive || !Number.isFinite(amount) || amount <= 0) return 0;
+    const before = this.state.health;
+    this.state.health = remainingAfterLoss(before, amount, this.maximum('health'));
+    return before - this.state.health;
+  }
+
   advance(deltaMs: number): void {
     if (!this.alive || !Number.isFinite(deltaMs) || deltaMs <= 0) return;
 

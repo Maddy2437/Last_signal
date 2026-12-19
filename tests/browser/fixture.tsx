@@ -8,6 +8,7 @@ import { createRoot } from 'react-dom/client';
 import { GameCanvas } from '@/components/GameCanvas';
 import { Player } from '@/game/entities/Player';
 import { Wanderer, type WandererSnapshot } from '@/game/entities/Wanderer';
+import type { AttackSnapshot } from '@/game/systems/EnemyAttackSystem';
 import type { Point } from '@/game/config/enemyConfig';
 import { SCENE_KEYS } from '@/game/config/sceneKeys';
 import { WorldScene } from '@/game/scenes/WorldScene';
@@ -219,6 +220,7 @@ declare global {
     interactionSnapshot(): InteractionSnapshot | null;
     survivalSnapshot(): SurvivalBrowserSnapshot | null;
     enemySnapshot(): EnemyBrowserSnapshot | null;
+    attackSnapshot(): (AttackSnapshot & { feedback: string | null; playerTint: boolean }) | null;
     placePlayerForEnemyTest(position: Point): void;
     probeWandererPhysics(position: Point, velocity: Point, frames: number): EnemyBrowserSnapshot | null;
     advanceGameFrames(frameMs: number, frames: number): { dx: number; dy: number; steps: number; beforeSurvival?: SurvivalState; afterSurvival?: SurvivalState };
@@ -229,6 +231,15 @@ window.playerSnapshot = readPlayer;
 window.interactionSnapshot = readInteraction;
 window.survivalSnapshot = readSurvival;
 window.enemySnapshot = readEnemy;
+window.attackSnapshot = () => {
+  const current = activeWorld();
+  if (!current || !(current.scene instanceof WorldScene)) return null;
+  const attack = current.scene.getAttackSnapshot();
+  if (!attack) return null;
+  const feedback = current.scene.children.getByName('damage-feedback');
+  return { ...attack, feedback: feedback instanceof Phaser.GameObjects.Text && feedback.visible ? feedback.text : null,
+    playerTint: current.player.isTinted };
+};
 // Setup only: position the actual player body at a clear scenario location.
 // Input, perception, AI, collisions, timers and movement still use real engine steps.
 // The regular application has no such hook.

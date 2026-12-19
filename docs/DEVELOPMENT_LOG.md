@@ -254,3 +254,30 @@ No Day 7 work started.
 ### Limitations
 
 The enemy is a provisional single actor, not a combat opponent. It does not attack, deal damage or impede the player body; it can stop near the player. Hearing is one recent event with radial distance, without wall attenuation. Sight is geometric, not tied to lighting. Local corner recovery handles simple and successive blockers but is not complete global pathfinding; narrow or complex unreachable cases are deliberately abandoned. No attacks, weapons, combat, final artwork, additional enemy types, day/night, radio, shelter or save/load implemented. The existing Vite/Phaser size warning remains non-blocking; the production build was served locally, not deployed. No Day 8 work started.
+
+## Day 8 — Enemy attacks and player damage (2026-12-19)
+
+### Implementation
+
+- Inspected clean local main at Day 7 commit `781146b1a9cce907aae4a0c4caed52d3fb566568`; the remote was still at Day 6 follow-up `719f8edaea39291dde9fec1fad1b3b841420f35e`. Both milestones were explicitly authorized for publication after verification.
+- Added the engine-independent EnemyAttackSystem, with configuration in enemyConfig.ts: 32 px inclusive center distance, 15 HP, 175 ms windup, 350 ms total attack, 1,500 ms start-to-start cooldown. Requires living, visible CHASE target and shared solid-footprint obstruction check at start and commit; invalid observations interrupt the attempt and retain cooldown. Each attempt can hit once, and long simulation steps do not replay missed attacks.
+- Wanderer stops applying velocity during active attacks and caps its direct chase approach against the existing 27 px stop radius. Player remains free to leave; there is no actor-to-actor collider. SurvivalSystem.damage returns actual clamped HP lost; no duplicate health, independent timer or new dependency.
+- WorldScene uses the common simulation clock, updates survival first, and uses one game-over path for both depletion and hits. Both actors stop, attack becomes disabled, physics and interaction/use stop, and fresh scene creation resets attack, health, pickups and inventory. Existing Phaser lifetime and native static collisions are preserved.
+- Restrained procedural feedback: attack tint, 200 ms player tint and 450 ms camera-fixed hit indicator. Feedback expires in simulation time, is cleared at run end and does not persist across shutdown.
+- Added six independent rule tests and three actual-browser tests. Initial browser launch failed because the system Chromium executable was missing; downloaded a temporary Chromium 158 executable outside the repository, configured it through the existing environment variable, reran the targeted cases, and then ran the full suite successfully. No browser package or artifact was added to the project.
+
+### Verified results
+
+| Check | Result |
+| --- | --- |
+| TypeScript and ESLint | Passed; zero errors or lint warnings |
+| Full Playwright Chromium suite | 52/52 passed (1.7 min): 24 browser cases and 28 engine-independent tests, including all 43 Day 1–7 cases |
+| Attack rules | State, range, visibility, solid obstruction, windup, one hit, cooldown, repeat attack, cancellation, 30/60 Hz hit equivalence, large delta, invalid time/config and pending attack on depletion death |
+| Health | Actual HP loss, invalid amounts, restoration clamp, lethal hit clamp, independent ongoing depletion and unchanged ended-run state |
+| Native browser | Pursuit stops during attack; 100 → 85 HP; feedback and tint expire; cooldown prevents repeated hits; player escape resumes pursuit; cancelled windup leaves HP unchanged; repeated hits end the run once; physics, actors, inventory and health freeze; restart/menu and instance counts pass |
+| Production build | Passed: 63 modules, 4.95 s; JS 1474.90 kB / 416.87 kB gzip; pre-existing bundle-size warning |
+| Compiled production preview | HTTP 200, real keyboard sprint and pursuit; consecutive hits observed at 85 and 70 HP, then zero HP and successful Enter restart restored 100 HP; one 640×360 canvas; zero console/page errors and failed requests. Captured actual approach, hit, run-ended and new-run frames. |
+
+### Limitations and scope
+
+Provisional numbers and original placeholder artwork only. Attacks evaluate frame-sampled positions/visibility; timing can be quantized to one update and long frames do not catch up missed attempts. Actor bodies remain mutually nonblocking, so deliberate player overlap is possible. Existing local obstacle bypass is not complete global navigation. The bundle-size warning is unchanged. No weapons, player attacks, additional enemy types, advanced animation, world expansion or other future systems; no Day 9 work started.
