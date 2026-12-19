@@ -311,3 +311,33 @@ Provisional numbers and original placeholder artwork only. Attacks evaluate fram
 ### Limitations
 
 This is procedural visual visibility, not physical lights, shadow casting, player stealth, flashlight or battery mechanics. Clock phases are intentionally paced differently relative to displayed fictional time. The 12-minute values are provisional and configurable; the initial 20-minute balance can be reconsidered when the world and supply economy expand. Existing nonblocking actors, bounded local AI navigation, placeholder artwork and Vite/Phaser bundle-size warning remain. No weather, radio, shelter, save/load, additional enemies, new combat or Day 10 work started.
+
+## Day 10 — Flashlight, directional lighting and battery management
+
+### Implemented
+
+- Added configurable `FlashlightSystem` and `flashlightConfig.ts`: starts off at 100 points, drains 0.35 points per active second, clamps to zero and automatically switches off, restores up to 35 points per battery, warns below 20%. The system is independent of Phaser, validates configuration, ignores invalid deltas and freezes on run end. WorldScene supplies the same alive elapsed simulation time as the clock; native F down ignores repeats and is cleaned up on shutdown.
+- Extended the existing `AmbientLighting` with a cached right-facing 190 px / 65° procedural mask and shade variant; the existing ambient image switches texture and rotates with the player's facing while a reusable warm beam image follows the player. Daylight stays normal, night darkness is visibly cut out in the wedge, and evening/dawn retain smooth alpha progression. No new rendering dependency or per-frame graphics/texture allocation.
+- Added three original 18×18 battery pickups at (348,275), (782,452) and (1190,450). Battery is a typed instant-charge resource, excluded from the existing three-slot inventory and number-key use types. E and the existing geometry-aware interaction system apply only the missing charge, reject full pickups without deletion, and unregister collected objects. All eleven original pickups, survival values, AI and attacks and 12-minute cycle are unchanged.
+- Added camera-fixed `FlashlightHud` beneath the clock: F ON/OFF, battery percentage/bar and LOW BATTERY or BATTERY EMPTY. The update path freezes and hides the beam on either form of lethal damage; restart restores the full/off state and all pickups.
+- Added six pure rules and four actual Phaser scene browser tests. The first diagonal-facing test sampled after sequential key releases, which can legitimately leave a cardinal direction as the last facing. Corrected the test to sample while both keys are down, then separately verify idle facing. All final targeted tests passed.
+
+### Verified results
+
+| Check | Actual result |
+| --- | --- |
+| TypeScript / ESLint | Passed with zero errors or lint warnings |
+| Full automated Playwright suite | 73/73 passed (1.9 min): all 63 Day 1–9 tests, 6 new pure rules and 4 native browser tests; 41 pure rules and 32 browser scenarios total |
+| Battery timing | Equal 30/60 FPS and single elapsed delta at 100 s, 235 s, exact exhaustion and large delta (8 decimal-place comparison); off/invalid/paused deltas do not drain; exact zero auto off and activation rejected |
+| Native control and lighting | Held F repeats ignored, all eight real keyboard movement directions, idle facing preserved, camera clamp and sprint; one shade and beam; actual cutout texture alpha reduced by >80% at 100 px forward, unchanged behind, outside angle and past range |
+| Day–night / perception | Beam works through all four phases without resetting or changing 185–220 px sight radius; old occlusion, AI and enemy attack tests all pass |
+| Native recharge | All 14 pickups register; full charge leaves battery in street; E restores 35 points while on; cap at 100; pickup removed once; pack unaffected; food collection still works; all pickup approaches pass the shared geometry test |
+| Native lifecycle | Low and empty HUDs, deplete and recharge, exact alive-time death freeze, fresh restart and menu/restoration, React unmount/remount and one canvas/beam; no duplicate instances |
+| Production build | Passed, Vite 7.3.8, 70 modules, 5.41 s; JS 1484.83 kB / 420.02 kB gzip. Existing chunk-size warning, no build errors |
+| Actual compiled browser | HTTP 200; 640×360 canvas; real keyboard F toggle and player movement, menu/re-entry, one canvas; zero console/page errors or failed requests |
+| Visual verification | Captured real rendered night off/on, 17% low battery, successful +35% recharge (52% displayed) and production daylight on. Night captures use test-only clock acceleration and controlled elapsed frames/position; no production debug hooks or mocked rendering. Checked screenshots for clipping and visible lighting artifacts. |
+| Frame pacing sample | Headless Chromium, 100 consecutive animation frames with real movement: day→evening mean 16.667 ms / p95 16.8 ms, night mean 16.666 ms / p95 16.7 ms. One light and canvas, zero errors. Not a hardware benchmark. |
+
+### Limitations and decisions
+
+The flashlight does not alter enemy perception or hearing. Obstacle-based AI and interaction line of sight remains intact, but the visual cone does not cast physical shadows or clip against building/vehicle footprints. Immediate recharge avoids an extra inventory slot or activation key; the three battery locations and charge economy are provisional. Art remains a procedural blockout, and the existing Phaser bundle-size warning remains. No shelter, radio, extra enemy types, crafting, new combat, save/load, or Day 11 features were introduced.

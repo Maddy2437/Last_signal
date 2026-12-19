@@ -1,9 +1,10 @@
 import type { Scene, GameObjects } from 'phaser';
 import { ITEM_DEFINITIONS, type ItemId, type PickupPlacement } from '@/game/config/itemConfig';
 import type { Interactable, InteractionResult } from '@/game/objects/Interactable';
+import type { FlashlightSystem } from '@/game/systems/FlashlightSystem';
 import type { InventorySystem } from '@/game/systems/InventorySystem';
 
-/** Three original 18×18 pixel-art textures reused by every instance of a type. */
+/** Four original 18×18 pixel-art textures reused by every instance of a type. */
 export function ensureItemTexture(scene: Scene, id: ItemId): string {
   const key = 'day5-item-' + id;
   if (scene.textures.exists(key)) return key;
@@ -28,13 +29,20 @@ export function ensureItemTexture(scene: Scene, id: ItemId): string {
     rect(0x92afb0, 6, 6, 1, 7);
     rect(0x526866, 6, 9, 6, 3);
     rect(0x9faea0, 6, 9, 6, 1);
-  } else {
+  } else if (id === 'medical-supplies') {
     rect(0x27332d, 2, 4, 14, 11);
     rect(0x89937e, 3, 5, 12, 9);
     rect(0xb0b59c, 3, 5, 12, 1);
     rect(0x687667, 3, 13, 12, 1);
     rect(0x536353, 7, 6, 4, 7);
     rect(0x536353, 5, 8, 8, 3);
+  } else {
+    rect(0x222c28, 4, 3, 10, 13);
+    rect(0xb6b29a, 7, 1, 4, 3);
+    rect(0x77816b, 5, 4, 8, 11);
+    rect(0xc6b47c, 5, 5, 8, 3);
+    rect(0x3c4d42, 5, 12, 8, 3);
+    rect(0xd1d0af, 8, 8, 2, 3);
   }
   g.generateTexture(key, 18, 18);
   g.destroy();
@@ -49,7 +57,8 @@ export class ItemPickup implements Interactable {
   readonly prompt: string;
   private collected = false;
 
-  constructor(scene: Scene, private readonly placement: PickupPlacement, private readonly inventory: InventorySystem) {
+  constructor(scene: Scene, private readonly placement: PickupPlacement, private readonly inventory: InventorySystem,
+    private readonly flashlight: FlashlightSystem) {
     this.id = placement.id;
     this.x = placement.x;
     this.y = placement.y;
@@ -64,6 +73,14 @@ export class ItemPickup implements Interactable {
 
   interact(): InteractionResult {
     if (!this.available) return { status: 'blocked', message: 'No longer available' };
+    if (this.placement.itemId === 'battery') {
+      const added = this.flashlight.recharge();
+      if (added === 0) return { status: 'blocked', message: 'Battery full — left in place' };
+      this.collected = true;
+      this.sprite.destroy();
+      const amount = added < 0.1 ? '<0.1' : Number(added.toFixed(1));
+      return { status: 'success', message: 'Battery +' + amount + '% charge' };
+    }
     if (!this.inventory.tryAdd(this.placement.itemId)) {
       return { status: 'blocked', message: 'Inventory full — item left in place' };
     }

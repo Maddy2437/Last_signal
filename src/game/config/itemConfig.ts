@@ -2,11 +2,13 @@ import type { SurvivalStat } from '@/game/config/survivalConfig';
 
 /** Stable identifiers, plain data and provisional resource limits. */
 export const ITEM_IDS = ['canned-food', 'water-bottle', 'medical-supplies'] as const;
-export type ItemId = (typeof ITEM_IDS)[number];
+// ITEM_IDS intentionally enumerates pack items and the three existing use keys.
+export type InventoryItemId = (typeof ITEM_IDS)[number];
+export type ItemId = InventoryItemId | 'battery';
 export type ItemCategory = 'food' | 'water' | 'medical';
 
 export interface ItemDefinition {
-  readonly id: ItemId;
+  readonly id: InventoryItemId;
   readonly name: string;
   readonly shortName: string;
   readonly description: string;
@@ -17,7 +19,15 @@ export interface ItemDefinition {
   readonly restoration: { readonly stat: SurvivalStat; readonly amount: number };
 }
 
-export const ITEM_DEFINITIONS: Readonly<Record<ItemId, ItemDefinition>> = {
+export interface BatteryItemDefinition {
+  readonly id: 'battery';
+  readonly name: string;
+  readonly shortName: string;
+  readonly description: string;
+  readonly category: 'battery';
+}
+
+export const ITEM_DEFINITIONS: Readonly<Record<InventoryItemId, ItemDefinition> & { battery: BatteryItemDefinition }> = {
   'canned-food': {
     id: 'canned-food', name: 'Canned Food', shortName: 'Food',
     description: 'An unopened tin of preserved food.', category: 'food',
@@ -32,6 +42,10 @@ export const ITEM_DEFINITIONS: Readonly<Record<ItemId, ItemDefinition>> = {
     id: 'medical-supplies', name: 'Medical Supplies', shortName: 'Med',
     description: 'A small packet of first-aid supplies.', category: 'medical',
     stackable: true, maxStack: 2, useKey: 3, restoration: { stat: 'health', amount: 35 },
+  },
+  battery: {
+    id: 'battery', name: 'Battery', shortName: 'Battery',
+    description: 'A spare cell that immediately recharges the flashlight.', category: 'battery',
   },
 };
 
@@ -58,4 +72,7 @@ export const STREET_PICKUPS: readonly PickupPlacement[] = [
   { id: 'garage-water', itemId: 'water-bottle', x: 1010, y: 266 },
   { id: 'garage-food', itemId: 'canned-food', x: 1060, y: 266 },
   { id: 'storage-medical', itemId: 'medical-supplies', x: 1040, y: 454 },
+  { id: 'west-battery', itemId: 'battery', x: 348, y: 275 },
+  { id: 'service-battery', itemId: 'battery', x: 782, y: 452 },
+  { id: 'east-battery', itemId: 'battery', x: 1190, y: 450 },
 ];

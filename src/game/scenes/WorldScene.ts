@@ -3,6 +3,8 @@ import { WANDERER_CONFIG } from '@/game/config/enemyConfig';
 import { EnemyAttackSystem, type AttackSnapshot } from '@/game/systems/EnemyAttackSystem';
 import { DayNightSystem, type DayNightSnapshot } from '@/game/systems/DayNightSystem';
 import { AmbientLighting } from '@/game/world/AmbientLighting';
+import { FlashlightSystem, type FlashlightSnapshot } from '@/game/systems/FlashlightSystem';
+import { FlashlightHud } from '@/game/ui/FlashlightHud';
 import { TimeHud } from '@/game/ui/TimeHud';
 import { WORLD_CONFIG } from '@/game/config/worldConfig';
 import { SCENE_KEYS } from '@/game/config/sceneKeys';
@@ -31,6 +33,7 @@ export class WorldScene extends Phaser.Scene {
   private wanderer?: Wanderer;
   private attack?: EnemyAttackSystem;
   private dayNight?: DayNightSystem;
+  private flashlight?: FlashlightSystem;
 
   /** Read-only game-state boundary for future inventory consumers. */
   getInventorySnapshot(): InventorySnapshot | undefined {
@@ -53,6 +56,10 @@ export class WorldScene extends Phaser.Scene {
     return this.dayNight?.snapshot();
   }
 
+  getFlashlightSnapshot(): FlashlightSnapshot | undefined {
+    return this.flashlight?.snapshot();
+  }
+
   constructor() {
     super(SCENE_KEYS.world);
   }
@@ -71,6 +78,10 @@ export class WorldScene extends Phaser.Scene {
     this.wanderer = wanderer;
     const dayNight = new DayNightSystem();
     this.dayNight = dayNight;
+    const flashlight = new FlashlightSystem();
+    this.flashlight = flashlight;
+    const flashlightHud = new FlashlightHud(this);
+    flashlightHud.update(flashlight);
     const lighting = new AmbientLighting(this, spawn.x, spawn.y);
     const timeHud = new TimeHud(this);
     timeHud.update(dayNight.minuteOfDay, dayNight.phase);
@@ -91,7 +102,7 @@ export class WorldScene extends Phaser.Scene {
     // Reject pickups behind solid footprints even if their centers are in range.
     const interactions = new InteractionSystem(INTERACTION_RADIUS, (from, to) => geometry.clear(from, to));
     for (const placement of STREET_PICKUPS) {
-      interactions.register(new ItemPickup(this, placement, inventory));
+      interactions.register(new ItemPickup(this, placement, inventory, flashlight));
     }
     const interactKey = keyboard.addKey('E', false);
     const hud = new InteractionHud(this, inventory.snapshot());
@@ -102,11 +113,23 @@ export class WorldScene extends Phaser.Scene {
       if (leaving || !survival.alive || event.repeat) return;
       const result = interactions.interact(player.body.center);
       if (result) {
-        if (result.status === 'success') hud.updateInventory(inventory.snapshot());
+        if (result.status === 'success') {
+          hud.updateInventory(inventory.snapshot());
+          flashlightHud.update(flashlight);
+        }
         hud.showFeedback(result, this.time.now);
       }
     };
     interactKey.on('down', tryInteract);
+    const flashlightKey = keyboard.addKey('F', false);
+    const toggleFlashlight = (_key: Phaser.Input.Keyboard.Key, event: KeyboardEvent): void => {
+      if (leaving || !survival.alive || event.repeat) return;
+      flashlight.toggle();
+      lighting.update(dayNight.nightFactor, flashlight.on);
+      lighting.follow(player.x, player.y, player.facingAngle);
+      flashlightHud.update(flashlight);
+    };
+    flashlightKey.on('down', toggleFlashlight);
     const numberCodes = { 1: Phaser.Input.Keyboard.KeyCodes.ONE,
       2: Phaser.Input.Keyboard.KeyCodes.TWO, 3: Phaser.Input.Keyboard.KeyCodes.THREE } as const;
     const useBindings = ITEM_IDS.map(id => {
@@ -126,7 +149,7 @@ export class WorldScene extends Phaser.Scene {
     const updateInteractions = (): void => {
       if (leaving || !survival.alive) return;
       const position = player.body.center;
-      lighting.follow(player.x, player.y);
+      lighting.follow(player.x, player.y, player.facingAngle);
       noise.observe(simulationTime, position, movementMode, Math.hypot(position.x-beforeMovement.x, position.y-beforeMovement.y));
       hud.updateTarget(interactions.nearest(position));
       hud.updateFeedback(this.time.now);
@@ -147,6 +170,7 @@ export class WorldScene extends Phaser.Scene {
       wanderer.stopMovement();
       attack.disable();
       dayNight.pause();
+      flashlight.pause();
       this.scene.start(SCENE_KEYS.menu);
     };
     keyboard.on('keydown-ESC', back);
@@ -165,6 +189,9 @@ export class WorldScene extends Phaser.Scene {
     const endRun = (): void => {
       attack.disable();
       dayNight.pause();
+      flashlight.pause();
+      lighting.update(dayNight.nightFactor, false);
+      flashlightHud.update(flashlight);
       player.setVelocity(0, 0).clearTint();
       wanderer.stopMovement();
       wanderer.setAttackFeedback(false);
@@ -182,8 +209,10 @@ export class WorldScene extends Phaser.Scene {
       const activeMs = survival.advance(delta);
       simulationTime += activeMs;
       dayNight.advance(activeMs);
+      flashlight.advance(activeMs);
+      flashlightHud.update(flashlight);
       const darkness = dayNight.nightFactor;
-      lighting.update(darkness);
+      lighting.update(darkness, flashlight.on);
       timeHud.update(dayNight.minuteOfDay, dayNight.phase);
       if (!survival.alive) {
         survivalHud.update(survival);
@@ -219,7 +248,7 @@ export class WorldScene extends Phaser.Scene {
     this.add.text(12, 7, 'ABANDONED STREET', {
       color: '#c0d2ba', fontFamily: 'monospace', fontSize: '10px', fontStyle: 'bold',
     }).setScrollFactor(0).setDepth(11);
-    this.add.text(12, 20, 'WASD / ARROWS  MOVE   SHIFT  SPRINT   E  INTERACT', {
+    this.add.text(12, 20, 'WASD / ARROWS  MOVE   SHIFT  SPRINT   E  INTERACT   F  LIGHT', {
       color: '#9bada1', fontFamily: 'monospace', fontSize: '10px',
     }).setScrollFactor(0).setDepth(11);
     const button = createSceneButton(this, 548, 19, 'MENU / ESC', back);
@@ -230,6 +259,7 @@ export class WorldScene extends Phaser.Scene {
       this.events.off(Phaser.Scenes.Events.PRE_UPDATE, updatePlayer);
       this.events.off(Phaser.Scenes.Events.POST_UPDATE, updateInteractions);
       interactKey.off('down', tryInteract);
+      flashlightKey.off('down', toggleFlashlight);
       restartKey.off('down', tryRestart);
       for (const { key, use } of useBindings) key.off('down', use);
       interactions.clear();
@@ -238,7 +268,9 @@ export class WorldScene extends Phaser.Scene {
       attack.disable();
       this.attack = undefined;
       dayNight.pause();
+      flashlight.pause();
       this.dayNight = undefined;
+      this.flashlight = undefined;
       this.wanderer = undefined;
       keyboard.off('keydown-ESC', back);
       this.events.off(Phaser.Scenes.Events.SHUTDOWN, detach);

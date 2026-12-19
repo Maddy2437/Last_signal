@@ -46,6 +46,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.setVelocity(0, 0);
   }
 
+  /** World angle: the base sprite faces up, while the beam points right. */
+  get facingAngle(): number { return this.rotation - Math.PI / 2; }
+
   /** Run before the Arcade world step, not after physics integration. */
   updateMovement(): MovementMode {
     const { x, y, sprint } = this.movement.read();

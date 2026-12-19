@@ -1,4 +1,4 @@
-import { ITEM_DEFINITIONS, type ItemId } from '@/game/config/itemConfig';
+import { ITEM_DEFINITIONS, type InventoryItemId } from '@/game/config/itemConfig';
 import type { SurvivalStat } from '@/game/config/survivalConfig';
 import type { InteractionResult } from '@/game/objects/Interactable';
 import type { InventorySystem } from '@/game/systems/InventorySystem';
@@ -14,7 +14,7 @@ const STAT_LABELS: Readonly<Record<SurvivalStat, string>> = {
 };
 
 /** Synchronous transaction. Preflight both sides before committing either. */
-export function consumeResource(inventory: InventorySystem, survival: SurvivalSystem, itemId: ItemId): ConsumptionResult {
+export function consumeResource(inventory: InventorySystem, survival: SurvivalSystem, itemId: InventoryItemId): ConsumptionResult {
   const item = ITEM_DEFINITIONS[itemId];
   const { stat, amount } = item.restoration;
   if (!survival.alive) return { status: 'blocked', reason: 'dead', restored: 0, message: 'Run ended' };

@@ -9,6 +9,7 @@ import { GameCanvas } from '@/components/GameCanvas';
 import { Player } from '@/game/entities/Player';
 import { Wanderer, type WandererSnapshot } from '@/game/entities/Wanderer';
 import { DayNightSystem, type DayNightSnapshot } from '@/game/systems/DayNightSystem';
+import type { FlashlightSnapshot } from '@/game/systems/FlashlightSystem';
 import type { AttackSnapshot } from '@/game/systems/EnemyAttackSystem';
 import type { Point } from '@/game/config/enemyConfig';
 import { SCENE_KEYS } from '@/game/config/sceneKeys';
@@ -242,6 +243,27 @@ function readTime(): TimeBrowserSnapshot | null {
     clockCount: children.list.filter(object => object.name === 'game-clock').length, objectCount: children.length };
 }
 
+function readFlashlight() {
+  const current = activeWorld();
+  if (!current || !(current.scene instanceof WorldScene)) return null;
+  const state = current.scene.getFlashlightSnapshot();
+  const { children } = current.scene;
+  const beam = children.getByName('flashlight-beam');
+  const shade = children.getByName('ambient-darkness');
+  const bar = children.getByName('battery-bar');
+  const text = (name: string) => {
+    const object = children.getByName(name);
+    return object instanceof Phaser.GameObjects.Text ? object.text : null;
+  };
+  if (!state || !(beam instanceof Phaser.GameObjects.Image) || !(shade instanceof Phaser.GameObjects.Image)
+    || !(bar instanceof Phaser.GameObjects.Rectangle)) return null;
+  return { ...state, beam: { x: beam.x, y: beam.y, rotation: beam.rotation, alpha: beam.alpha, visible: beam.visible,
+    width: beam.displayWidth, height: beam.displayHeight }, shadeKey: shade.texture.key, shadeRotation: shade.rotation,
+    beamCount: children.list.filter(object => object.name === 'flashlight-beam').length,
+    status: text('flashlight-status'), level: text('battery-level'), warning: text('battery-warning'), barScale: bar.scaleX };
+}
+export type FlashlightBrowserSnapshot = FlashlightSnapshot & NonNullable<ReturnType<typeof readFlashlight>>;
+
 declare global {
   interface Window {
     lifecycleSnapshot(): LifecycleSnapshot;
@@ -250,6 +272,9 @@ declare global {
     survivalSnapshot(): SurvivalBrowserSnapshot | null;
     enemySnapshot(): EnemyBrowserSnapshot | null;
     timeSnapshot(): TimeBrowserSnapshot | null;
+    flashlightSnapshot(): FlashlightBrowserSnapshot | null;
+    flashlightTextureSamples(): { litFront: number; offFront: number; litBehind: number; offBehind: number;
+      litBeyond: number; offBeyond: number; litOutsideAngle: number; offOutsideAngle: number };
     advanceClockForTest(deltaMs: number): void;
     attackSnapshot(): (AttackSnapshot & { feedback: string | null; playerTint: boolean }) | null;
     placePlayerForEnemyTest(position: Point): void;
@@ -263,6 +288,22 @@ window.interactionSnapshot = readInteraction;
 window.survivalSnapshot = readSurvival;
 window.enemySnapshot = readEnemy;
 window.timeSnapshot = readTime;
+window.flashlightSnapshot = readFlashlight;
+window.flashlightTextureSamples = () => {
+  const current = activeWorld();
+  if (!current) throw new Error('No active world');
+  const sample = (key: string, x: number, y: number) => {
+    const texture = current.scene.textures.get(key);
+    if (!(texture instanceof Phaser.Textures.CanvasTexture)) throw new Error('Missing canvas lighting texture');
+    return texture.getContext().getImageData(texture.width / 2 + x / 4, texture.height / 2 + y / 4, 1, 1).data[3];
+  };
+  const lit = 'day10-ambient-flashlight';
+  const off = 'day9-ambient-darkness';
+  return { litFront: sample(lit, 100, 0), offFront: sample(off, 100, 0),
+    litBehind: sample(lit, -100, 0), offBehind: sample(off, -100, 0),
+    litBeyond: sample(lit, 220, 0), offBeyond: sample(off, 220, 0),
+    litOutsideAngle: sample(lit, 80, 80), offOutsideAngle: sample(off, 80, 80) };
+};
 // Test-only clock acceleration: the next REAL WorldScene simulation update
 // drives its genuine DayNightSystem with a controlled delta. Everything else,
 // including survival, physics and AI, receives the normal frame delta.

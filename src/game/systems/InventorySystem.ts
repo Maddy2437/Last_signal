@@ -1,7 +1,7 @@
-import { ITEM_DEFINITIONS, type ItemId } from '@/game/config/itemConfig';
+import { ITEM_DEFINITIONS, type InventoryItemId } from '@/game/config/itemConfig';
 
 export interface InventoryStack {
-  readonly itemId: ItemId;
+  readonly itemId: InventoryItemId;
   readonly quantity: number;
 }
 
@@ -21,7 +21,7 @@ export class InventorySystem {
   }
 
   /** All-or-nothing insertion: fill existing stacks, then allocate new slots. */
-  tryAdd(itemId: ItemId, quantity = 1): boolean {
+  tryAdd(itemId: InventoryItemId, quantity = 1): boolean {
     if (!Number.isSafeInteger(quantity) || quantity <= 0) return false;
     const definition = ITEM_DEFINITIONS[itemId];
     const limit = definition.stackable ? definition.maxStack : 1;
@@ -48,7 +48,7 @@ export class InventorySystem {
     return true;
   }
 
-  quantity(itemId: ItemId): number {
+  quantity(itemId: InventoryItemId): number {
     let total = 0;
     for (const stack of this.stacks) {
       if (stack.itemId === itemId) total += stack.quantity;
@@ -57,7 +57,7 @@ export class InventorySystem {
   }
 
   /** All-or-nothing removal, preserving order and releasing empty slots. */
-  tryRemove(itemId: ItemId, quantity = 1): boolean {
+  tryRemove(itemId: InventoryItemId, quantity = 1): boolean {
     if (!Number.isSafeInteger(quantity) || quantity <= 0 || this.quantity(itemId) < quantity) return false;
     let remaining = quantity;
     for (let i = 0; i < this.stacks.length && remaining > 0;) {
