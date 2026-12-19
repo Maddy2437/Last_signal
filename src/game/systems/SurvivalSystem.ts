@@ -1,5 +1,16 @@
 import { SURVIVAL_CONFIG, SURVIVAL_STATS, type SurvivalConfig, type SurvivalState, type SurvivalStat } from '@/game/config/survivalConfig';
 
+/** Snap only negligible subtraction residue to zero, not an untouched stat. */
+function remainingAfterLoss(value: number, loss: number, maximum: number): number {
+  if (loss === 0) return value;
+  // At the default maximum this is at most 1e-8 points. Also limit the
+  // tolerance to a tiny fraction of the loss so very slow rates cannot
+  // prematurely empty a genuinely positive stat.
+  const tolerance = Math.min(maximum * 1e-10, loss * 1e-5);
+  const remaining = value - loss;
+  return remaining <= tolerance ? 0 : remaining;
+}
+
 /** Read-only contract for UI and other consumers; no engine objects. */
 export interface SurvivalReadout {
   readonly alive: boolean;
@@ -73,7 +84,8 @@ export class SurvivalSystem implements SurvivalReadout {
     const tEmpty = this.state.thirst === 0 ? 0 : tRate > 0 ? this.state.thirst / tRate : Infinity;
     let seconds = deltaMs / 1000;
     const damage = Math.max(0, seconds - hEmpty) * hDamage + Math.max(0, seconds - tEmpty) * tDamage;
-    const lethal = damage >= this.state.health;
+    const healthAfterDamage = remainingAfterLoss(this.state.health, damage, this.maximum('health'));
+    const lethal = healthAfterDamage === 0;
 
     if (lethal) {
       // Solve the exact instant health reaches zero across the two depletion
@@ -84,14 +96,14 @@ export class SurvivalSystem implements SurvivalReadout {
       const firstRate = hungerFirst ? hDamage : tDamage;
       const firstDamage = firstRate === 0 ? 0 : (second - first) * firstRate;
       if (firstRate > 0 && firstDamage >= this.state.health) {
-        seconds = first + this.state.health / firstRate;
+        seconds = Math.min(seconds, first + this.state.health / firstRate);
       } else {
-        seconds = second + (this.state.health - firstDamage) / (hDamage + tDamage);
+        seconds = Math.min(seconds, second + (this.state.health - firstDamage) / (hDamage + tDamage));
       }
     }
 
-    this.state.hunger = Math.max(0, this.state.hunger - hRate * seconds);
-    this.state.thirst = Math.max(0, this.state.thirst - tRate * seconds);
-    this.state.health = lethal ? 0 : Math.max(0, this.state.health - damage);
+    this.state.hunger = remainingAfterLoss(this.state.hunger, hRate * seconds, this.maximum('hunger'));
+    this.state.thirst = remainingAfterLoss(this.state.thirst, tRate * seconds, this.maximum('thirst'));
+    this.state.health = healthAfterDamage;
   }
 }

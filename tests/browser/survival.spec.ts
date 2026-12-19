@@ -80,6 +80,89 @@ test('large and partitioned steps agree across depletion and exact death; dead s
   expect(disabled.snapshot()).toEqual({ health: 5, hunger: 0, thirst: 100 });
 });
 
+// Compare equal elapsed simulation time, including real zero crossings, not
+// just the pre-damage case. Discrete zero/alive states must agree exactly.
+test('equal elapsed time at 30 Hz, 60 Hz and one large step matches depletion and damage through every threshold', () => {
+  const scenarios = [
+    { name: 'ordinary depletion', initial: SURVIVAL_CONFIG.initial, seconds: 10,
+      expected: { health: 100, hunger: 98.5, thirst: 97.5 } },
+    { name: 'exact default thirst threshold', initial: SURVIVAL_CONFIG.initial, seconds: 400,
+      expected: { health: 100, hunger: 40, thirst: 0 } },
+    { name: 'default thirst damage', initial: SURVIVAL_CONFIG.initial, seconds: 410,
+      expected: { health: 70, hunger: 38.5, thirst: 0 } },
+    { name: 'hunger only', initial: { health: 100, hunger: 0.75, thirst: 100 }, seconds: 10,
+      expected: { health: 90, hunger: 0, thirst: 97.5 } },
+    { name: 'thirst only', initial: { health: 100, hunger: 100, thirst: 1.25 }, seconds: 10,
+      expected: { health: 85, hunger: 98.5, thirst: 0 } },
+    { name: 'staggered depletion and combined damage', initial: { health: 100, hunger: 0.75, thirst: 0.5 }, seconds: 10,
+      expected: { health: 66, hunger: 0, thirst: 0 } },
+  ];
+
+  for (const { name, initial, seconds, expected } of scenarios) {
+    for (const fps of [30, 60, 0]) {
+      const system = configured(initial);
+      const frames = fps === 0 ? 1 : Math.round(seconds * fps);
+      for (let i = 0; i < frames; i++) system.advance(seconds * 1000 / frames);
+      const state = system.snapshot();
+      for (const stat of ['health', 'hunger', 'thirst'] as const) {
+        expect(Math.abs(state[stat] - expected[stat]), name + ' @ ' + fps + ' Hz: ' + stat).toBeLessThanOrEqual(1e-8);
+        if (expected[stat] === 0) expect(state[stat], name + ': exact zero ' + stat).toBe(0);
+      }
+      expect(system.alive, name).toBe(true);
+    }
+  }
+});
+
+test('exact lethal boundaries are frame independent and huge steps freeze all stats at the same death instant', () => {
+  const scenarios = [
+    { name: 'default exact lethal boundary', initial: SURVIVAL_CONFIG.initial, seconds: 400 + 100 / 3,
+      expected: { health: 0, hunger: 35, thirst: 0 } },
+    { name: 'hunger only', initial: { health: 20, hunger: 0, thirst: 100 }, seconds: 10,
+      expected: { health: 0, hunger: 0, thirst: 97.5 } },
+    { name: 'thirst only', initial: { health: 30, hunger: 100, thirst: 0 }, seconds: 10,
+      expected: { health: 0, hunger: 98.5, thirst: 0 } },
+    { name: 'combined damage', initial: { health: 100, hunger: 0, thirst: 0 }, seconds: 20,
+      expected: { health: 0, hunger: 0, thirst: 0 } },
+    { name: 'death between thresholds', initial: { health: 6, hunger: 20, thirst: 0 }, seconds: 2,
+      expected: { health: 0, hunger: 19.7, thirst: 0 } },
+  ];
+
+  for (const { name, initial, seconds, expected } of scenarios) {
+    for (const fps of [30, 60, 0, -1]) {
+      const system = configured(initial);
+      if (fps === -1) {
+        system.advance(Number.MAX_SAFE_INTEGER);
+      } else {
+        const frames = fps === 0 ? 1 : Math.round(seconds * fps);
+        for (let i = 0; i < frames; i++) {
+          if (i === frames - 1) expect(system.alive, name + ': before last step').toBe(true);
+          system.advance(seconds * 1000 / frames);
+        }
+      }
+      expect(system.alive, name + ' @ ' + fps + ' Hz').toBe(false);
+      const ended = system.snapshot();
+      expect(ended.health).toBe(0);
+      for (const stat of ['health', 'hunger', 'thirst'] as const) {
+        expect(Math.abs(ended[stat] - expected[stat]), name + ': ' + stat).toBeLessThanOrEqual(1e-8);
+        if (expected[stat] === 0) expect(ended[stat]).toBe(0);
+        expect(system.restore(stat, 100)).toBe(0);
+      }
+      for (const delta of [1000 / 60, 1000 / 30, 10_000, Number.MAX_SAFE_INTEGER]) system.advance(delta);
+      expect(system.snapshot()).toEqual(ended);
+    }
+  }
+
+  // A small positive amount is not itself a reason to deplete a stat or
+  // end a run: with tiny rates, the loss-relative tolerance must be tiny too.
+  const slow = configured({ health: 1e-9, hunger: 0, thirst: 1e-9 }, {
+    starvationDamagePerSecond: 1e-12, thirstPerSecond: 1e-12,
+  });
+  slow.advance(1000);
+  expect(slow.alive).toBe(true);
+  expect(slow.value('health')).toBeCloseTo(9.99e-10, 15);
+  expect(slow.value('thirst')).toBeCloseTo(9.99e-10, 15);
+});
+
 test('configurable maximums clamp all restoration and reject invalid bounds and rates', () => {
   const custom = configured({ health: 11, hunger: 5, thirst: 6 }, { maximum: { health: 20, hunger: 10, thirst: 8 } });
   expect(custom.restore('health', 35)).toBe(9);

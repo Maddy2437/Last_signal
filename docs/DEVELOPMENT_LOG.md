@@ -210,3 +210,19 @@ The production build still emits the existing non-blocking Phaser bundle-size wa
 ### Limitations and future scope
 
 All balancing rates, limits and warning threshold are configurable prototype game values. The pack remains a three-slot summary; effects are single-stat, immediate and explicit. Only Hunger/Thirst depletion currently reduces Health. No stamina consumption, enemy AI, combat, weapons, shelter, crafting, trading, radio, day/night, weather, save/load, multiple locations or final artwork. No Day 7 work started.
+
+### Day 6 follow-up — frame-independence audit
+
+- Reproduced a floating-point boundary issue in the committed Day 6 model. With identical elapsed time, a 60 Hz run could retain approximately 1.09e-10 Health points at the theoretical zero-Health boundary while the 30 Hz run had already ended. At a resource's exact depletion boundary a similarly tiny positive residual could remain. Ordinary elapsed-time calculations already matched within tolerance, but the discrete zero and alive states did not.
+- Added two engine-independent regression tests in `tests/browser/survival.spec.ts`, both of which failed on the original model. They compare equal-duration 30 Hz, 60 Hz and single-step updates across ordinary depletion, each resource's zero threshold, individual and combined damage, and exact lethal boundaries. They also exercise very large finite deltas, the pre-lethal frame, small positive amounts at very slow loss rates, and unchanged snapshots/restoration rejection after death.
+- Fixed `SurvivalSystem.ts` to snap only negligible positive subtraction residue to zero. The tolerance is bounded by 1e-10 times the configured maximum and 1e-5 times the current loss (at most 1e-8 points with the default maximum). Lethal integration cannot extend past the input delta. Configured balancing values, controls, UI and scene ownership are unchanged.
+- Independent execution of the actual model across 11 scenarios measured a maximum absolute 30/60 Hz difference of 3.077644805671298e-10 points, within the 1e-8-point test tolerance. Exact zero and alive/dead state matched in all cases.
+- Verification: typecheck and ESLint passed; all 27 Playwright cases passed (15 real-browser cases and 12 engine-independent cases, 1.3 minutes); Vite production build passed (56 modules, 4.61 s, JS 1461.58 kB / 412.64 kB gzip). The existing bundle-size warning remains non-blocking.
+
+Corrected Day 6 acceptance:
+
+- [x] Frame-independent depletion **and damage** at 30/60 Hz within 1e-8 points, including exact zero and run-ended transitions.
+- [x] Large elapsed-time steps, threshold crossing, bounds, combined damage and post-death freeze verified.
+- [x] Full regression suite and production build pass.
+
+No Day 7 work started.
