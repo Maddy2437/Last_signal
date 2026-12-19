@@ -48,7 +48,7 @@ export class DayNightSystem {
     return (this.elapsed-start)/(end-start);
   }
   get minuteOfDay(): number {
-    return wrapMinute(Math.floor(this.clockStarts[this.index]+this.clockSpans[this.index]*this.phaseProgress));
+    return wrapMinute(Math.floor(this.clockStarts[this.index]+this.clockSpans[this.index]*this.phaseProgress + 1e-9));
   }
   get nightFactor(): number {
     switch (this.phase) {

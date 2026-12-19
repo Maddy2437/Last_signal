@@ -46,6 +46,15 @@ export class EnemyAISystem {
       lastKnown: this.lastKnown && { ...this.lastKnown }, suspicious: this.suspicious && { ...this.suspicious } };
   }
 
+  /** Restore patrol progress without replaying a previous pursuit. */
+  recoverPatrol(index: number): void {
+    if (!Number.isInteger(index) || index < 0 || index >= this.config.patrol.length) throw new Error('Invalid patrol index.');
+    this.patrolIndex = index;
+    this.lost = 0;
+    this.heardId = 0;
+    this.transition('PATROL');
+  }
+
   private transition(state: EnemyState): void {
     this.state = state;
     this.elapsed = 0;

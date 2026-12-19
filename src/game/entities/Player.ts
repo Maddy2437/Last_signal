@@ -55,6 +55,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.setVelocity(0, 0);
     this.body.enable = !inside;
     this.body.reset(x, y);
+    // reset() uses the rotated display corner, not the axis-aligned Arcade
+    // body offset. Recompute the actual body centre even while disabled.
+    this.body.updateFromGameObject();
   }
 
   /** Run before the Arcade world step, not after physics integration. */

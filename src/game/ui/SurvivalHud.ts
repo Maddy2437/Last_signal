@@ -81,24 +81,31 @@ export class SurvivalHud {
     this.damage.setVisible(false);
   }
 
-  showGameOver(restart: () => void, menu: () => void): void {
+  showGameOver(restart: () => void, menu: () => void, load: () => void, canLoad: boolean): void {
     if (this.ended) return;
     this.ended = true;
     const { scene } = this;
     scene.add.rectangle(0, 0, 640, 360, 0x080c0a, 0.82)
       .setOrigin(0).setScrollFactor(0).setDepth(30).setInteractive();
-    scene.add.rectangle(320, 180, 430, 166, 0x101713, 1)
+    scene.add.rectangle(320, 180, 430, 218, 0x101713, 1)
       .setStrokeStyle(1, 0x687e6d).setScrollFactor(0).setDepth(31);
     scene.add.text(320, 130, 'RUN ENDED', {
       ...FONT, fontSize: '23px', fontStyle: 'bold', color: '#d0aaa0',
     }).setName('game-over-title').setOrigin(0.5).setScrollFactor(0).setDepth(32);
-    scene.add.text(320, 164, 'Health reached zero. Start a fresh run.', {
+    scene.add.text(320, 164, 'Health reached zero. Restart or load a checkpoint.', {
       ...FONT, fontSize: '11px', color: '#b9c4b7',
     }).setOrigin(0.5).setScrollFactor(0).setDepth(32);
     const buttons = [
       createSceneButton(scene, 224, 218, 'RESTART / ENTER', restart),
       createSceneButton(scene, 416, 218, 'MENU / ESC', menu),
     ];
+    const loadButton = createSceneButton(scene, 320, 260, 'LOAD SAVE', load);
+    loadButton.background.setName('game-over-load');
+    if (!canLoad) {
+      loadButton.background.disableInteractive().setFillStyle(0x202725);
+      loadButton.text.setColor('#728079');
+    }
+    buttons.push(loadButton);
     for (const button of buttons) {
       button.background.setScrollFactor(0).setDepth(32);
       button.text.setScrollFactor(0).setDepth(33);

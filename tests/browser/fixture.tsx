@@ -22,6 +22,18 @@ import '@/styles/index.css';
 const games: Phaser.Game[] = [];
 const sceneEntries: string[] = [];
 const worldSteps = new WeakMap<Phaser.Scene, number>();
+let captureNext = false;
+let initialWorld: InitialWorld | null = null;
+type InitialWorld = {
+  enemy: ReturnType<WorldScene['getWandererSnapshot']>;
+  survival: ReturnType<WorldScene['getSurvivalSnapshot']>;
+  light: ReturnType<WorldScene['getFlashlightSnapshot']>;
+  time: ReturnType<WorldScene['getTimeSnapshot']>;
+  play: number;
+  radio: ReturnType<WorldScene['getRadioSnapshot']>;
+  shelter: ReturnType<WorldScene['getShelterSnapshot']>;
+  player: PlayerSnapshot | null;
+};
 let created = 0;
 let destroyed = 0;
 let peakActive = 0;
@@ -47,6 +59,14 @@ systemsPrototype.start = function (this: Phaser.Scenes.Systems, data: object): v
     sceneEntries.push(this.settings.key);
     if (this.settings.key === SCENE_KEYS.world) {
       const scene = this.scene;
+      if (captureNext && scene instanceof WorldScene) {
+        captureNext = false;
+        initialWorld = {
+          enemy: scene.getWandererSnapshot(), survival: scene.getSurvivalSnapshot(), light: scene.getFlashlightSnapshot(),
+          time: scene.getTimeSnapshot(), play: scene.getPlayTimeSeconds(), radio: scene.getRadioSnapshot(),
+          shelter: scene.getShelterSnapshot(), player: readPlayer(),
+        };
+      }
       worldSteps.set(scene, 0);
       const count = (): void => {
         worldSteps.set(scene, (worldSteps.get(scene) ?? 0) + 1);
@@ -313,6 +333,9 @@ export type RadioBrowserSnapshot = NonNullable<ReturnType<typeof readRadio>>;
 
 declare global {
   interface Window {
+    captureNextWorldCreate(): void;
+    initialRestoredWorld(): InitialWorld | null;
+    saveUiSnapshot(): { prompt: string | null; feedback: string | null; status: string | null; notice: string | null; canContinue: boolean; canLoad: boolean; playTimeSeconds: number | null };
     lifecycleSnapshot(): LifecycleSnapshot;
     playerSnapshot(): PlayerSnapshot | null;
     interactionSnapshot(): InteractionSnapshot | null;
@@ -333,6 +356,19 @@ declare global {
   }
 }
 
+window.captureNextWorldCreate = () => { initialWorld = null; captureNext = true; };
+window.initialRestoredWorld = () => initialWorld;
+window.saveUiSnapshot = () => {
+  const scene = games.find(game => game.loop.running)?.scene.getScenes(true)[0];
+  const text = (name: string) => {
+    const object = scene?.children.getByName(name);
+    return object instanceof Phaser.GameObjects.Text && object.visible ? object.text : null;
+  };
+  const enabled = (name: string) => Boolean(scene?.children.getByName(name)?.input?.enabled);
+  return { prompt: text('save-prompt'), feedback: text('save-feedback'), status: text('menu-save-status'),
+    notice: text('menu-save-notice'), canContinue: enabled('menu-continue'), canLoad: enabled('game-over-load'),
+    playTimeSeconds: scene instanceof WorldScene ? scene.getPlayTimeSeconds() : null };
+};
 window.playerSnapshot = readPlayer;
 window.interactionSnapshot = readInteraction;
 window.survivalSnapshot = readSurvival;

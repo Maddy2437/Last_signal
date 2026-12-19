@@ -37,7 +37,7 @@ export class RadioSystem {
   private message = '';
   private readonly discovered = new Set<string>();
 
-  constructor(config: RadioConfig = RADIO_CONFIG) {
+  constructor(config: RadioConfig = RADIO_CONFIG, restored?: { readonly frequencyTick: number; readonly discoveredTransmissionIds: readonly string[] }) {
     const { minimumTick: min, maximumTick: max, initialTick: initial, stepTicks: step,
       lockRangeTicks: lock, strongRangeTicks: strong, detectionRangeTicks: detection } = config;
     if (![min, max, initial, step, lock, strong, detection].every(Number.isSafeInteger) ||
@@ -58,7 +58,12 @@ export class RadioSystem {
     this.config = { ...config, transmissions: config.transmissions.map(transmission => ({
       ...transmission, chunks: transmission.chunks.map(chunk => ({ ...chunk })),
     })) };
-    this.tick = initial;
+    if (restored && (!Number.isSafeInteger(restored.frequencyTick) || restored.frequencyTick < min ||
+        restored.frequencyTick > max || restored.discoveredTransmissionIds.some(id => !ids.has(id)))) {
+      throw new Error('Invalid saved radio state.');
+    }
+    this.tick = restored?.frequencyTick ?? initial;
+    for (const id of restored?.discoveredTransmissionIds ?? []) this.discovered.add(id);
   }
 
   get isOpen(): boolean { return this.opened; }

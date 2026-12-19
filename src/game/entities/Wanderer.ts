@@ -85,6 +85,18 @@ export class Wanderer extends Phaser.Physics.Arcade.Sprite {
       waypoint: this.waypoint && { ...this.waypoint }, blocked: this.blocked };
   }
 
+  /** Called on a newly constructed entity, before the first physics step. */
+  restorePatrol(position: Point, facing: number, patrolIndex: number): void {
+    this.face(facing);
+    this.body.reset(position.x, position.y);
+    // Phaser's reset uses the rotated sprite corner and omits the centred
+    // body offset (22 px body on 24 px art). Synchronize before CREATE.
+    this.body.updateFromGameObject();
+    this.ai.recoverPatrol(patrolIndex);
+    this.decision = { state: 'PATROL', speed: 0, stopRadius: this.config.arrivalRadius, scan: false };
+    this.stopMovement();
+  }
+
   stopMovement(): void {
     this.commandedMotion = false;
     this.setVelocity(0, 0);

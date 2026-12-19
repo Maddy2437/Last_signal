@@ -1,3 +1,11 @@
+import { SaveSystem } from '@/game/systems/SaveSystem';
+import { validateSave } from '@/game/save/saveValidation';
+import { captureGameSave } from '@/game/save/GameStateSerializer';
+import type { GameSave } from '@/game/save/SaveState';
+import { SaveHud } from '@/game/ui/SaveHud';
+import { SURVIVAL_CONFIG } from '@/game/config/survivalConfig';
+import { FLASHLIGHT_CONFIG } from '@/game/config/flashlightConfig';
+import { RADIO_CONFIG } from '@/game/config/radioConfig';
 import * as Phaser from 'phaser';
 import { RadioSystem, type RadioSnapshot } from '@/game/systems/RadioSystem';
 import { Radio } from '@/game/objects/Radio';
@@ -46,6 +54,8 @@ export class WorldScene extends Phaser.Scene {
   private shelter?: ShelterSystem;
   private radio?: RadioSystem;
   private radioAudio?: RadioAudio;
+  private simulationTime = 0;
+  getPlayTimeSeconds(): number { return this.simulationTime / 1000; }
 
   /** Read-only game-state boundary for future inventory consumers. */
   getInventorySnapshot(): InventorySnapshot | undefined {
@@ -88,7 +98,17 @@ export class WorldScene extends Phaser.Scene {
     super(SCENE_KEYS.world);
   }
 
-  create(): void {
+  create(data: { save?: unknown } = {}): void {
+    if (data.save === undefined) { this.buildWorld(); return; }
+    const result = validateSave(data.save);
+    if (!result.ok) { this.scene.start(SCENE_KEYS.menu, { loadError: result.message }); return; }
+    try { this.buildWorld(result.value); }
+    catch {
+      this.scene.start(SCENE_KEYS.menu, { loadError: 'Could not restore checkpoint. Saved data retained.' });
+    }
+  }
+
+  private buildWorld(saved?: GameSave): void {
     const { width, height, spawn, camera: cameraConfig } = WORLD_CONFIG;
     const keyboard = this.input.keyboard;
     if (!keyboard) throw new Error('WorldScene requires the keyboard input plugin.');
@@ -99,10 +119,16 @@ export class WorldScene extends Phaser.Scene {
     const player = new Player(this, spawn.x, spawn.y, new KeyboardMovementInput(keyboard));
     const geometry = new ObstacleGeometry(STREET_OBSTACLES, width, height);
     const wanderer = new Wanderer(this, geometry);
+    if (saved) {
+      player.setRotation(saved.player.facing + Math.PI/2);
+      wanderer.restorePatrol(saved.enemy.position, saved.enemy.facing, saved.enemy.patrolIndex);
+    }
     this.wanderer = wanderer;
     const dayNight = new DayNightSystem();
+    if (saved) dayNight.advance(saved.dayNight.cycleElapsedMs);
     this.dayNight = dayNight;
-    const flashlight = new FlashlightSystem();
+    const flashlight = new FlashlightSystem(saved ? { ...FLASHLIGHT_CONFIG, initialCharge: saved.flashlight.charge } : undefined);
+    if (saved?.flashlight.on) flashlight.toggle();
     this.flashlight = flashlight;
     const flashlightHud = new FlashlightHud(this);
     flashlightHud.update(flashlight);
@@ -111,21 +137,21 @@ export class WorldScene extends Phaser.Scene {
     timeHud.update(dayNight.minuteOfDay, dayNight.phase);
     createStreetCollisions(this, player, wanderer);
     const noise = new PlayerNoiseSystem();
-    let simulationTime = 0;
+    this.simulationTime = (saved?.playTimeSeconds ?? 0) * 1000;
     let movementMode: MovementMode = 'still';
     let beforeMovement = { x: player.body.center.x, y: player.body.center.y };
 
     let leaving = false;
-    const inventory = new InventorySystem(INVENTORY_CAPACITY);
+    const inventory = new InventorySystem(INVENTORY_CAPACITY, saved?.inventory.stacks);
     this.inventory = inventory;
-    const survival = new SurvivalSystem();
+    const survival = new SurvivalSystem(saved ? { ...SURVIVAL_CONFIG, initial: saved.survival } : undefined);
     this.survival = survival;
     const shelter = new ShelterSystem();
     this.shelter = shelter;
     const shelterHud = new ShelterHud(this);
     const refreshShelter = () => shelterHud.update(shelter.snapshot(survival), this.radio?.isOpen ?? false);
     refreshShelter();
-    const radio = new RadioSystem();
+    const radio = new RadioSystem(RADIO_CONFIG, saved?.radio);
     this.radio = radio;
     const radioAudio = new RadioAudio();
     this.radioAudio = radioAudio;
@@ -136,9 +162,16 @@ export class WorldScene extends Phaser.Scene {
     // Reject pickups behind solid footprints even if their centers are in range.
     const interactions = new InteractionSystem(INTERACTION_RADIUS, (from, to) =>
       shelter.protected ? to === shelterObject || to === radioObject : geometry.clear(from, to));
+    const pickups = new Map<string, ItemPickup>();
+    const collected = new Set(saved?.world.collectedPickupIds);
     for (const placement of STREET_PICKUPS) {
-      interactions.register(new ItemPickup(this, placement, inventory, flashlight));
+      if (collected.has(placement.id)) continue;
+      const pickup = new ItemPickup(this, placement, inventory, flashlight);
+      pickups.set(placement.id, pickup);
+      interactions.register(pickup);
     }
+    const saves = new SaveSystem();
+    const saveHud = new SaveHud(this);
     const interactKey = keyboard.addKey('E', false);
     const hud = new InteractionHud(this, inventory.snapshot());
     const survivalHud = new SurvivalHud(this, survival);
@@ -204,6 +237,28 @@ export class WorldScene extends Phaser.Scene {
       }
     };
     interactKey.on('down', tryInteract);
+    const saveKey = keyboard.addKey('G', false);
+    const trySave = (_key: Phaser.Input.Keyboard.Key, event: KeyboardEvent): void => {
+      if (!acceptPress(event) || leaving || !survival.alive || radio.isOpen) return;
+      if (!shelter.protected) {
+        saveHud.show('Save only inside safehouse', false, this.simulationTime);
+        return;
+      }
+      if (shelter.snapshot(survival).resting) {
+        saveHud.show('Finish resting before saving', false, this.simulationTime);
+        return;
+      }
+      const result = saves.save(captureGameSave({
+        playTimeMs: this.simulationTime,
+        player: { position: { x: player.body.center.x, y: player.body.center.y }, facing: player.facingAngle },
+        survival: survival.snapshot(), inventory: inventory.snapshot(),
+        world: { collectedPickupIds: STREET_PICKUPS.filter(p => !pickups.get(p.id)?.available).map(p => p.id) },
+        enemy: wanderer.snapshot(), flashlight: flashlight.snapshot(), dayNight: dayNight.snapshot(),
+        shelter: { inside: true }, radio: radio.snapshot(),
+      }));
+      saveHud.show(result.ok ? 'GAME SAVED / CHECKPOINT' : result.code === 'corrupt' ? 'Checkpoint snapshot invalid. Save again.' : result.message, result.ok, this.simulationTime);
+    };
+    saveKey.on('down', trySave);
     const radioKey = keyboard.addKey('Q', false);
     const tryRadio = (_key: Phaser.Input.Keyboard.Key, event: KeyboardEvent): void => {
       if (!acceptPress(event) || leaving || !survival.alive || radio.isOpen) return;
@@ -292,7 +347,7 @@ export class WorldScene extends Phaser.Scene {
       if (leaving || !survival.alive) return;
       const position = player.body.center;
       lighting.follow(player.x, player.y, player.facingAngle);
-      if (!shelter.protected) noise.observe(simulationTime, position, movementMode, Math.hypot(position.x-beforeMovement.x, position.y-beforeMovement.y));
+      if (!shelter.protected) noise.observe(this.simulationTime, position, movementMode, Math.hypot(position.x-beforeMovement.x, position.y-beforeMovement.y));
       hud.updateTarget(radio.isOpen ? undefined : interactions.nearest(position, isRegularInteraction));
       hud.updateFeedback(this.time.now);
     };
@@ -322,7 +377,7 @@ export class WorldScene extends Phaser.Scene {
       dayNight.pause();
       flashlight.pause();
       shelter.endRun();
-      this.scene.start(SCENE_KEYS.menu);
+      this.scene.start(SCENE_KEYS.menu, {});
     };
     const escapeKey = keyboard.addKey('ESC', false);
     const tryEscape = (_key: Phaser.Input.Keyboard.Key, event: KeyboardEvent): void => {
@@ -332,7 +387,7 @@ export class WorldScene extends Phaser.Scene {
     const restart = (): void => {
       if (leaving || survival.alive) return;
       leaving = true;
-      this.scene.restart();
+      this.scene.restart({});
     };
     const restartKey = keyboard.addKey('ENTER', false);
     const tryRestart = (_key: Phaser.Input.Keyboard.Key, event: KeyboardEvent): void => {
@@ -365,7 +420,14 @@ export class WorldScene extends Phaser.Scene {
       hud.updateTarget(undefined);
       hud.clearFeedback();
       survivalHud.clearDamage();
-      survivalHud.showGameOver(restart, back);
+      saveHud.update(false, false, this.simulationTime);
+      survivalHud.showGameOver(restart, back, () => {
+        if (leaving) return;
+        const result = saves.load();
+        leaving = true;
+        if (result.ok) this.scene.restart({ save: result.value });
+        else this.scene.start(SCENE_KEYS.menu, { loadError: result.message });
+      }, saves.hasSave());
     };
 
     // All systems share the simulation clock; no independent damage timers.
@@ -373,7 +435,8 @@ export class WorldScene extends Phaser.Scene {
       if (leaving || !survival.alive || !Number.isFinite(delta) || delta <= 0) return;
       const activeMs = shelter.advance(delta, survival);
       refreshShelter();
-      simulationTime += activeMs;
+      this.simulationTime += activeMs;
+      saveHud.update(shelter.protected, !radio.isOpen, this.simulationTime);
       dayNight.advance(activeMs);
       flashlight.advance(activeMs);
       radio.advance(activeMs);
@@ -390,22 +453,22 @@ export class WorldScene extends Phaser.Scene {
       }
       beforeMovement = { x: player.body.center.x, y: player.body.center.y };
       movementMode = shelter.protected || radio.isOpen ? 'still' : player.updateMovement();
-      wanderer.updateBehaviour(delta, beforeMovement, noise.recent(simulationTime), simulationTime, darkness, shelter.protected);
+      wanderer.updateBehaviour(delta, beforeMovement, noise.recent(this.simulationTime), this.simulationTime, darkness, shelter.protected);
       const enemy = wanderer.snapshot();
-      const result = attack.step(simulationTime, { state: enemy.state, enemy: enemy.position,
+      const result = attack.step(this.simulationTime, { state: enemy.state, enemy: enemy.position,
         player: beforeMovement, playerProtected: shelter.protected, visible: enemy.visible, clear: enemy.visible && geometry.clear(enemy.position, beforeMovement) }, survival);
       if (result.active) wanderer.stopMovement();
       wanderer.setAttackFeedback(result.active);
       if (result.hit > 0) {
         player.setTint(0xe4a79b);
-        playerTintUntil = simulationTime + 200;
-        survivalHud.showDamage(result.hit, simulationTime);
+        playerTintUntil = this.simulationTime + 200;
+        survivalHud.showDamage(result.hit, this.simulationTime);
       }
-      if (simulationTime >= playerTintUntil && playerTintUntil > 0) {
+      if (this.simulationTime >= playerTintUntil && playerTintUntil > 0) {
         player.clearTint();
         playerTintUntil = 0;
       }
-      survivalHud.updateDamage(simulationTime);
+      survivalHud.updateDamage(this.simulationTime);
       survivalHud.update(survival);
       if (!survival.alive) endRun();
     };
@@ -429,6 +492,7 @@ export class WorldScene extends Phaser.Scene {
       this.events.off(Phaser.Scenes.Events.PRE_UPDATE, updatePlayer);
       this.events.off(Phaser.Scenes.Events.POST_UPDATE, updateInteractions);
       interactKey.off('down', tryInteract);
+      saveKey.off('down', trySave);
       flashlightKey.off('down', toggleFlashlight);
       restKey.off('down', tryRest);
       radioKey.off('down', tryRadio);
@@ -457,5 +521,14 @@ export class WorldScene extends Phaser.Scene {
     };
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, detach);
     this.events.once(Phaser.Scenes.Events.DESTROY, detach);
+    if (saved) {
+      const restored = shelterObject.interact();
+      if (restored.status !== 'success') throw new Error('Could not restore shelter.');
+      camera.centerOn(player.x, player.y);
+      lighting.update(dayNight.nightFactor, flashlight.on);
+      saveHud.show('CHECKPOINT LOADED', true, this.simulationTime);
+      saveHud.update(true, true, this.simulationTime);
+      hud.updateTarget(interactions.nearest(player.body.center, isRegularInteraction));
+    }
   }
 }

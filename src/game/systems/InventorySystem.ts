@@ -14,10 +14,15 @@ export interface InventorySnapshot {
 export class InventorySystem {
   private readonly stacks: InventoryStack[] = [];
 
-  constructor(readonly capacity: number) {
+  constructor(readonly capacity: number, initial: readonly InventoryStack[] = []) {
     if (!Number.isSafeInteger(capacity) || capacity < 0) {
       throw new Error('Inventory capacity must be a non-negative integer.');
     }
+    if (initial.length > capacity || initial.some(stack => !Number.isSafeInteger(stack.quantity) ||
+      stack.quantity <= 0 || !Object.hasOwn(ITEM_DEFINITIONS, stack.itemId) || stack.quantity > ITEM_DEFINITIONS[stack.itemId].maxStack)) {
+      throw new Error('Invalid initial inventory.');
+    }
+    this.stacks.push(...initial.map(stack => ({ ...stack })));
   }
 
   /** All-or-nothing insertion: fill existing stacks, then allocate new slots. */
