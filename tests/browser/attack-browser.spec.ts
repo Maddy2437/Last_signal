@@ -59,12 +59,9 @@ test('native pursuit, stationary attack, exact hit and cooldown, then escape and
 
 test('enemy hits end the run once, freeze systems, and restart resets attacks, feedback and instance counts', async ({page}) => {
   const errors=await start(page);
-  const dead=await page.evaluate(() => {
+  const dead=await page.evaluate(async () => {
     window.placePlayerForEnemyTest({x:910,y:350});
-    for(let i=0;i<1000;i++) {
-      window.advanceGameFrames(1000/60,1);
-      if(window.survivalSnapshot()!.state.health===0) break;
-    }
+    await window.advanceGameUntil(1000/60,1000,()=>window.survivalSnapshot()!.state.health===0);
     return {survival:window.survivalSnapshot()!, enemy:window.enemySnapshot()!, attack:window.attackSnapshot()!, player:window.playerSnapshot()!, inventory:window.interactionSnapshot()!};
   });
   expect(dead.survival.state.health).toBe(0);
@@ -92,6 +89,16 @@ test('enemy hits end the run once, freeze systems, and restart resets attacks, f
   expect(await page.locator('canvas').count()).toBe(1);
   await page.keyboard.press('Escape');
   await expect.poll(()=>page.evaluate(()=>window.attackSnapshot())).toBeNull();
+  await expect.poll(()=>page.evaluate(()=>window.lifecycleSnapshot().activeScenes)).toEqual(['MenuScene']);
+  expect(await page.evaluate(()=>window.lifecycleSnapshot())).toMatchObject({created:1,peakActive:1,runningLoops:1});
+  expect(await page.locator('[data-ui-layer="WorldScene"]').count()).toBe(0);
+  // The compositor/native RAF actually recovered: a subsequent ordinary
+  // Enter and Escape must each process a fresh Phaser scene transition.
+  await page.keyboard.press('Enter');
+  await expect.poll(()=>page.evaluate(()=>window.attackSnapshot()?.phase)).toBe('ready');
+  await page.keyboard.press('Escape');
+  await expect.poll(()=>page.evaluate(()=>window.lifecycleSnapshot().activeScenes)).toEqual(['MenuScene']);
+  expect(await page.locator('canvas').count()).toBe(1);
   expect(errors).toEqual([]);
 });
 

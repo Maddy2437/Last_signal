@@ -83,7 +83,7 @@ export class MenuScene extends Phaser.Scene {
     };
     const resume = (): void => {
       if (transitioning || confirming || panel) return;
-      const result = saves.load();
+      const result = saves.loadCampaign();
       if (!result.ok) { refresh(); return; }
       transitioning = true;
       this.scene.start(SCENE_KEYS.world, { save: result.value });
@@ -115,7 +115,7 @@ export class MenuScene extends Phaser.Scene {
     const continueButton = createSceneButton(this, 516, 242, 'CONTINUE', resume);
     continueButton.background.setName('menu-continue');
     const refresh = (): void => {
-      const result = saves.load();
+      const result = saves.loadCampaign();
       if (result.ok) {
         continueButton.background.setInteractive({ useHandCursor: true }).setFillStyle(0x1b3026);
         continueButton.text.setColor('#d8f0d8');

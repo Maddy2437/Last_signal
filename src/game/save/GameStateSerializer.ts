@@ -12,7 +12,7 @@ const angle = (value: number) => Math.atan2(Math.sin(value), Math.cos(value));
 
 /** Capture detached plain state, not Phaser entities. */
 export function captureGameSave(source: Source, savedAt = Date.now()): GameSave {
-  return { version: SAVE_CONFIG.version, savedAt, playTimeSeconds: source.playTimeMs/1000,
+  return { version: SAVE_CONFIG.legacyVersion, savedAt, playTimeSeconds: source.playTimeMs/1000,
     player: { position: { ...source.player.position }, facing: angle(source.player.facing) },
     survival: { ...source.survival },
     inventory: { capacity: source.inventory.capacity, stacks: source.inventory.stacks.map(s => ({ ...s })) },

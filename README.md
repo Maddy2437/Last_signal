@@ -4,11 +4,11 @@
 
 LAST SIGNAL is an original desktop-first, single-player top-down 2D survival-horror game. In 2047, after the global communications collapse known as THE SILENCE, a survivor explores an abandoned street and discovers an unexpected emergency transmission.
 
-## Playable release — Day 14 + UI Polish 01 + Cinematic Opening
+## Playable release — Campaign Phase 1 foundation
 
-The final planned milestone delivers one playable survival/exploration vertical slice. UI Polish 01 separates native-resolution menu and HUD typography from the 640 × 360 pixel-art framebuffer. The optional cinematic introduces THE SILENCE in six animated shots before the first new visit to the menu. No backend, API key, purchased assets or account is required.
+The current release delivers one playable survival/exploration vertical slice and the approved five-chapter campaign infrastructure. The other four locations, new chapter objectives and endings are not playable yet. UI Polish 01 separates native-resolution menu and HUD typography from the 640 × 360 pixel-art framebuffer. The optional cinematic introduces THE SILENCE in six animated shots before the first new visit to the menu. No backend, API key, purchased assets or account is required.
 
-[Play LAST SIGNAL](https://lastsignal-sigma.vercel.app/) · [UI rendering audit](docs/UI_RENDERING.md) · [Cinematic opening](docs/CINEMATIC_OPENING.md)
+[Play LAST SIGNAL](https://lastsignal-sigma.vercel.app/) · [UI rendering audit](docs/UI_RENDERING.md) · [Cinematic opening](docs/CINEMATIC_OPENING.md) · [Campaign engineering](docs/CAMPAIGN_PHASE_1.md)
 
 ![Opening cinematic — the connected city of 2047](docs/screenshots/intro.webp)
 
@@ -27,7 +27,8 @@ The final planned milestone delivers one playable survival/exploration vertical 
 - Twelve-minute day–night cycle, directional flashlight and battery management, subtle amber lamps.
 - A protected garage safehouse, timed rest, emergency radio tuning and an original first narrative transmission.
 - Optional original synthesized ambience, steps and feedback; independently persisted master volume and mute.
-- Single-slot validated local checkpoint, Continue, New Game, game-over restart and previous-checkpoint recovery.
+- Single-slot validated V2 local checkpoint, safe V1 migration, Continue, New Game, game-over restart and previous-checkpoint recovery.
+- Scene-owned campaign facts, a read-only journal of real discoveries and a surveyed street map; five-chapter progression definitions are not additional playable content.
 
 ![Safehouse emergency receiver](docs/screenshots/radio.png)
 
@@ -43,6 +44,8 @@ The final planned milestone delivers one playable survival/exploration vertical 
 | O / Settings (menu) | Master volume and mute; Left/Right adjust, M toggles mute, Esc closes |
 | I / Credits (menu) | View credits and original asset attribution |
 | M (in game) | Toggle sound without changing the checkpoint |
+| J / Tab (receiver closed) | Open field journal / surveyed map; pause active simulation |
+| Escape (journal or map open) | Close the record and resume gameplay |
 | Continue / C (menu) | Restore the valid local checkpoint |
 | G (inside safehouse, receiver closed, not resting) | Save or explicitly replace the local checkpoint |
 | Delete Save (menu) | Click twice to confirm deletion; Esc cancels |
@@ -69,13 +72,13 @@ The opening plays on a first visit without a valid checkpoint. Completion or an 
 
 Enter the marked safehouse on the east side of the garage, close the radio with Escape if open, and press **G**. Wait for any active rest to finish. The confirmation means a complete validated checkpoint was written. **Continue** on the menu displays the saved timestamp and resumes that checkpoint after a refresh or browser restart. New Game and Restart are separate and never replace the checkpoint automatically. Game-over also offers Load Save when a valid checkpoint exists. Delete Save requires a second click; unsupported or corrupted data disables Continue and can be deleted explicitly.
 
-One version-1 checkpoint is stored in this browser profile, on this exact web origin, under `last-signal.save`. Private browsing, clearing site data, changing the deployment origin or browser storage restrictions can remove or prevent access. No cloud synchronization or offline-time depletion. The enemy resumes a safe patrol from its saved position and patrol index; active attack, rest and radio playback are not resumed. See [Architecture](docs/ARCHITECTURE.md) for the schema and recovery rules.
+One version-2 checkpoint is stored in this browser profile, on this exact web origin, under `last-signal.save`. Private browsing, clearing site data, changing the deployment origin or browser storage restrictions can remove or prevent access. No cloud synchronization or offline-time depletion. Existing valid V1 checkpoints can be continued without modifying the original bytes. On the next successful explicit G save, the exact V1 bytes are verified and preserved at `last-signal.save.v1.backup` before the V2 replacement. Confirmed Delete Save removes the slot, staging and backup. The enemy resumes a safe patrol from its saved position and patrol index; active attack, rest and radio playback are not resumed. See [Architecture](docs/ARCHITECTURE.md) for the schema and recovery rules.
 
 ## Known limitations
 
-- One small playable street and one narrative transmission, not a full-length campaign. The shelter is a fixed cutaway; no freely walkable rooms, combat, crafting or other locations.
+- One small playable street and one narrative transmission, not a full-length campaign. Phase 1 provides a typed mission model; Chapter 1 story interactions, north gate, physical transitions and Chapters 2–5 are still pending. The shelter is a fixed cutaway; no freely walkable rooms, combat, crafting or other locations.
 - Original procedural 24-pixel gameplay animations, generated cinematic stills with procedural motion, and synthesized audio rather than commissioned sprite sheets or spoken dialogue; desktop keyboard-first, not a complete mobile or screen-reader interface.
-- Save and audio settings are origin/profile-local. Save is manual and single-slot; no cloud, migration, or cross-tab coordination. Repeatable rest remains a deliberate provisional tuning trade-off.
+- Save and audio settings are origin/profile-local. Save is manual and single-slot; no cloud or cross-tab coordination. Only actual Chapter 1 street checkpoint data is accepted; future area and completed-ending saves are not enabled. Repeatable rest remains a deliberate provisional tuning trade-off.
 - Phaser is deferred into its own chunk; the engine remains larger than 500 kB minified. No long-session or broad hardware performance certification.
 - Hosting is not included in the source release; deploy using the Vite preset below.
 

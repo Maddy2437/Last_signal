@@ -1,9 +1,9 @@
 # LAST SIGNAL — Complete Campaign: Phase 0
-**Status: PROPOSED / awaiting Madhav's approval.** Story spoilers follow. No campaign functionality described below is implemented by this document.
+**Status: APPROVED.** Story spoilers follow. This is the Phase 0 design and historical audit, not a claim that the campaign is playable. See [Phase 1 implementation and verification](CAMPAIGN_PHASE_1.md) for shipped infrastructure; Chapters 1–5 content remains pending.
 
 ## Executive decision
 
-Deliver one complete, deliberately paced, desktop-first survival-horror campaign: 45–60 minutes of first-play exploration in five compact, connected chapters, with optional discoveries, a fair survival economy, a narrative climax, two endings, and replay. Avoid an open-world expansion, combat rework, unnecessary backend, new engine, multiplayer, and excessive asset scope. All estimates and design choices are provisional until approved and validated in playtesting.
+Deliver one complete, deliberately paced, desktop-first survival-horror campaign: 45–60 minutes of first-play exploration in five compact, connected chapters, with optional discoveries, a fair survival economy, a narrative climax, two endings, and replay. Avoid an open-world expansion, combat rework, unnecessary backend, new engine, multiplayer, and excessive asset scope. All estimates and detailed balance choices remain provisional until validated in playtesting.
 
 ## Baseline audit (2026-12-20)
 
@@ -128,7 +128,7 @@ Planning estimates refer to focused design, coding, art integration and verifica
 | 5 Finale | Final map, threat, offline archive, radio, informed decision, both distinct persistent endings, credits/replay | 10–15 h |
 | 6 Integration & QA | Balance, no-softlock checks, all automated specs, complete production playthroughs, captures and deployment verification | 12–20 h |
 
-Total phase 1–6 estimate 60–89 focused engineering hours, not a guarantee; content/QA may enlarge this. Each phase begins from actual main, implements only that phase, checks diff/no secrets/artifacts, executes typecheck/lint/full browser suite/build, opens built game and exercises that phase by player input, documents tests and known issues, commits/pushes tested work, verifies Vercel. If shell auth fails use authorized connector and compare exact Git tree. User approval of this plan is required before any Phase 1 game changes. No unapproved campaign changes will be committed.
+Total phase 1–6 estimate 60–89 focused engineering hours, not a guarantee; content/QA may enlarge this. Each phase begins from actual main, implements only that phase, checks diff/no secrets/artifacts, executes typecheck/lint/full browser suite/build, opens built game and exercises that phase by player input, documents tests and known issues, commits/pushes tested work, verifies Vercel. If shell auth fails use authorized connector and compare exact Git tree. User approved the story and connected world in Phase 1; content remains gated on successful infrastructure verification.
 
 ## Acceptance and risk controls
 
@@ -158,6 +158,6 @@ Total phase 1–6 estimate 60–89 focused engineering hours, not a guarantee; c
 8. UX and accessibility: native DPR remains; keyboard and clear landmarks, accessible captions and non-audio cues; no mobile promise absent explicit touch design.
 9. Verification: schedule actual 45–60 minute full runs, failures investigated before declaring release; no shortcut via fixtures for final player journey.
 
-## Decision requested
+## Decision recorded
 
-Approve this story, connected compact five-area structure, 45–60 minute target, one active campaign checkpoint with safe chapter autosaves/legacy migration, and proposed two finite rests per shelter. Alternatively request changes before Phase 1. This is an architectural/design proposal only; gameplay, existing save data and assets remain unchanged.
+The user approved the Project ECHO story, five chapters, connected world, progression and two endings. The 45–60 minute target, autosaves, rest limits and detailed chapter content remain subject to playtesting; they have not been introduced by Phase 1.

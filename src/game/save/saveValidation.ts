@@ -33,7 +33,7 @@ const cycle = Object.values(DAY_NIGHT_CONFIG.durationMs).reduce((sum, ms) => sum
 export function validateSave(raw: unknown): SaveResult<GameSave> {
   if (!record(raw)) return corrupt();
   if (!integer(raw.version, 1, Number.MAX_SAFE_INTEGER)) return corrupt();
-  if (raw.version !== SAVE_CONFIG.version) return failure('version', 'Incompatible save version. Start a new game or delete it.');
+  if (raw.version !== SAVE_CONFIG.legacyVersion) return failure('version', 'Incompatible save version. Start a new game or delete it.');
   const { savedAt, playTimeSeconds, player, survival, inventory, world, enemy, flashlight, dayNight, shelter, radio } = raw;
   if (!integer(savedAt, 1, 8_640_000_000_000_000) || !range(playTimeSeconds, 0, Number.MAX_SAFE_INTEGER/1000) ||
     !record(player) || !point(player.position, WORLD_CONFIG.player.bodySize/2) ||
@@ -66,7 +66,7 @@ export function validateSave(raw: unknown): SaveResult<GameSave> {
     const count = STREET_PICKUPS.filter(p => p.itemId === itemId && collectedPickupIds.includes(p.id)).length;
     if (stacks.reduce((sum, s) => sum+(s.itemId === itemId ? s.quantity : 0), 0) > count) return corrupt();
   }
-  return { ok: true, value: { version: SAVE_CONFIG.version, savedAt, playTimeSeconds,
+  return { ok: true, value: { version: SAVE_CONFIG.legacyVersion, savedAt, playTimeSeconds,
     player: { position: { x: player.position.x, y: player.position.y }, facing: player.facing },
     survival: { health: survival.health, hunger: survival.hunger, thirst: survival.thirst },
     inventory: { capacity: INVENTORY_CAPACITY, stacks },

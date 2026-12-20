@@ -1,25 +1,33 @@
 import { SAVE_CONFIG } from '@/game/config/saveConfig';
-import type { GameSave } from '@/game/save/SaveState';
-import { decodeSave, failure, validateSave, type SaveResult } from '@/game/save/saveValidation';
+import { decodeStoredSave, readCampaignSave, validateStoredSave, type StoredSave, type CampaignSave } from '@/game/save/CampaignSave';
+import { failure, type SaveResult } from '@/game/save/saveValidation';
 
 type SaveStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 const unavailable = () => failure('storage', 'Save storage unavailable. Previous checkpoint retained if possible.');
 
-/** A single local checkpoint. Storage exceptions are data, not scene crashes. */
+/** One authoritative local slot. Read migration never writes storage. */
 export class SaveSystem {
   constructor(private readonly storage: () => SaveStorage = () => window.localStorage) {}
 
-  load(): SaveResult<GameSave> {
+  load(): SaveResult<StoredSave> {
     try {
       const raw = this.storage().getItem(SAVE_CONFIG.key);
-      return raw === null ? failure('missing', 'No saved game.') : decodeSave(raw);
+      return raw === null ? failure('missing', 'No saved game.') : decodeStoredSave(raw);
     } catch { return unavailable(); }
   }
 
-  hasSave(): boolean { return this.load().ok; }
+  loadCampaign(): SaveResult<CampaignSave> {
+    const stored = this.load();
+    return stored.ok ? readCampaignSave(stored.value) : stored;
+  }
 
-  save(snapshot: unknown): SaveResult<GameSave> {
-    const validated = validateSave(snapshot);
+  hasSave(): boolean { return this.loadCampaign().ok; }
+
+  /** Explicit save only. V1 codec remains available for compatibility tests;
+   * the application always captures and writes the validated V2 envelope.
+   */
+  save(snapshot: unknown): SaveResult<StoredSave> {
+    const validated = validateStoredSave(snapshot);
     if (!validated.ok) return validated;
     let storage: SaveStorage | undefined;
     try {
@@ -27,8 +35,18 @@ export class SaveSystem {
       const raw = JSON.stringify(validated.value);
       storage.setItem(SAVE_CONFIG.stagingKey, raw);
       const staged = storage.getItem(SAVE_CONFIG.stagingKey);
-      if (staged !== raw || !decodeSave(staged).ok) return unavailable();
-      // Web Storage setItem is atomic on failure. Never delete the old save
+      if (staged !== raw || !decodeStoredSave(staged).ok) return unavailable();
+      // Back up the exact original bytes only on explicit V2 replacement of
+      // a valid V1 checkpoint. Failure to create/verify backup aborts commit.
+      const previous = storage.getItem(SAVE_CONFIG.key);
+      if (validated.value.version === SAVE_CONFIG.version && previous !== null) {
+        const old = decodeStoredSave(previous);
+        if (old.ok && old.value.version === SAVE_CONFIG.legacyVersion) {
+          storage.setItem(SAVE_CONFIG.legacyBackupKey, previous);
+          if (storage.getItem(SAVE_CONFIG.legacyBackupKey) !== previous) return unavailable();
+        }
+      }
+      // Web Storage setItem is atomic on failure. Never delete the primary
       // before this single authoritative commit; orphan staging is ignored.
       storage.setItem(SAVE_CONFIG.key, raw);
       return validated;
@@ -42,6 +60,7 @@ export class SaveSystem {
     try {
       const storage = this.storage();
       storage.removeItem(SAVE_CONFIG.stagingKey);
+      storage.removeItem(SAVE_CONFIG.legacyBackupKey);
       storage.removeItem(SAVE_CONFIG.key);
       return { ok: true, value: null };
     } catch { return unavailable(); }

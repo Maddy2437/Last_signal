@@ -101,6 +101,8 @@ test('unavailable storage, corrupt JSON, unsupported schema and invalid deletion
     expect(memory.getItem(SAVE_CONFIG.key)).toBe(data);
   }
   memory.setItem(SAVE_CONFIG.key,JSON.stringify({...checkpoint(),version:2}));
+  expect(saves.load()).toMatchObject({ok:false,code:'corrupt'});
+  memory.setItem(SAVE_CONFIG.key,JSON.stringify({...checkpoint(),version:3}));
   expect(saves.load()).toMatchObject({ok:false,code:'version'});
   expect(saves.hasSave()).toBe(false);
 });

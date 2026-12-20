@@ -38,6 +38,7 @@ type InitialWorld = {
 let created = 0;
 let destroyed = 0;
 let peakActive = 0;
+let manualGame: Phaser.Game | undefined;
 
 const gamePrototype = Phaser.Game.prototype as unknown as {
   boot(this: Phaser.Game): void;
@@ -130,7 +131,7 @@ export type PlayerSnapshot = {
 };
 
 function activeWorld() {
-  const game = games.find(game => game.loop.running);
+  const game = manualGame ?? games.find(game => game.loop.running);
   const scene = game?.scene.getScenes(true).find(scene => scene.sys.settings.key === SCENE_KEYS.world);
   const player = scene?.children.getByName('player');
   if (!game || !scene || !(player instanceof Player)) return undefined;
@@ -356,6 +357,7 @@ declare global {
     polishSnapshot(): ReturnType<typeof readPolish>;
     captureNextWorldCreate(): void;
     initialRestoredWorld(): InitialWorld | null;
+    campaignSnapshot(): ReturnType<WorldScene['getCampaignSnapshot']> | null;
     saveUiSnapshot(): { prompt: string | null; feedback: string | null; status: string | null; notice: string | null; canContinue: boolean; canLoad: boolean; playTimeSeconds: number | null };
     lifecycleSnapshot(): LifecycleSnapshot;
     playerSnapshot(): PlayerSnapshot | null;
@@ -373,6 +375,7 @@ declare global {
     attackSnapshot(): (AttackSnapshot & { feedback: string | null; playerTint: boolean }) | null;
     placePlayerForEnemyTest(position: Point): void;
     probeWandererPhysics(position: Point, velocity: Point, frames: number): EnemyBrowserSnapshot | null;
+    advanceGameUntil(frameMs: number, maxFrames: number, until: () => boolean): Promise<boolean>;
     advanceGameFrames(frameMs: number, frames: number): { dx: number; dy: number; steps: number; beforeSurvival?: SurvivalState; afterSurvival?: SurvivalState };
   }
 }
@@ -380,6 +383,10 @@ declare global {
 window.polishSnapshot = readPolish;
 window.captureNextWorldCreate = () => { initialWorld = null; captureNext = true; };
 window.initialRestoredWorld = () => initialWorld;
+window.campaignSnapshot = () => {
+  const world = activeWorld()?.scene;
+  return world instanceof WorldScene ? world.getCampaignSnapshot() ?? null : null;
+};
 window.saveUiSnapshot = () => {
   const scene = games.find(game => game.loop.running)?.scene.getScenes(true)[0];
   const text = (name: string) => {
@@ -486,6 +493,40 @@ window.advanceGameFrames = (frameMs, frames) => {
     return { dx: player.x - before.x, dy: player.y - before.y, steps: (worldSteps.get(scene) ?? 0) - before.steps,
       beforeSurvival, afterSurvival: scene instanceof WorldScene ? scene.getSurvivalSnapshot() : undefined };
   } finally {
+    game.loop.wake();
+  }
+};
+
+/**
+ * Long accelerated scenarios must not sleep/wake the native RAF loop for
+ * every simulation frame. TimeStep.wake() itself synchronously ticks and
+ * renders, and a tight loop of hundreds of wakes can starve Chromium's
+ * compositor. Pause once, execute real Phaser steps, and yield to an actual
+ * browser animation frame every eight steps without advancing wall-clock simulation. Resume once, then
+ * let real browser input and the native RAF process scene transitions.
+ */
+window.advanceGameUntil = async (frameMs, maxFrames, until) => {
+  const current = activeWorld();
+  if (!current || manualGame) throw new Error('No active player or nested deterministic simulation.');
+  if (!Number.isFinite(frameMs) || frameMs <= 0 || !Number.isSafeInteger(maxFrames) || maxFrames < 1) {
+    throw new Error('Invalid deterministic simulation parameters.');
+  }
+  const { game } = current;
+  game.loop.sleep();
+  manualGame = game;
+  try {
+    const now = performance.now();
+    for (let i = 1; i <= maxFrames; i++) {
+      game.step(now + i * frameMs, frameMs);
+      if (until()) return true;
+      // Wait for a genuine compositor frame, not just a zero-delay timer:
+      // timers alone did not prevent stalls under parallel browser load.
+      // The Phaser loop stays asleep, so only these fixed steps advance.
+      if (i % 8 === 0) await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    }
+    return false;
+  } finally {
+    manualGame = undefined;
     game.loop.wake();
   }
 };

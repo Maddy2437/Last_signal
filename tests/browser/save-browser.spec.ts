@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { SAVE_CONFIG } from '../../src/game/config/saveConfig';
 import { SHELTER_CONFIG } from '../../src/game/config/shelterConfig';
+import type { CampaignSave } from '../../src/game/save/CampaignSave';
 import type { GameSave } from '../../src/game/save/SaveState';
 
 const ui = (page: Page) => page.evaluate(()=>window.saveUiSnapshot());
@@ -67,8 +68,11 @@ test('safehouse save, refresh, Continue restores complete checkpoint, game-over 
   await expect.poll(()=>slot(page)).not.toBeNull();
   expect((await ui(page)).feedback).toContain('GAME SAVED');
   const raw=(await slot(page))!;
-  const saved=JSON.parse(raw) as GameSave;
-  expect(saved.world.collectedPickupIds).toEqual(['residence-food','residence-water']);
+  const saved=JSON.parse(raw) as CampaignSave;
+  expect(saved.version).toBe(2);
+  expect(saved.checkpoint).toEqual({area:'street',id:'garage'});
+  expect(saved.campaign.facts).toEqual(['food-collected','water-collected','emergency-signal']);
+  expect(saved.areas.street.collectedPickupIds).toEqual(['residence-food','residence-water']);
   expect(saved.inventory.stacks).toEqual([{itemId:'water-bottle',quantity:1}]);
   expect(saved.flashlight.charge).toBeLessThan(100);
   expect(saved.playTimeSeconds).toBeGreaterThan(80);
@@ -90,11 +94,11 @@ test('safehouse save, refresh, Continue restores complete checkpoint, game-over 
   expect(Math.abs(Math.atan2(Math.sin(restored.player.rotation-Math.PI/2-saved.player.facing),Math.cos(restored.player.rotation-Math.PI/2-saved.player.facing)))).toBeLessThan(0.0001);
   expect(restored.player.camera.x).toBeCloseTo(640,0);
   expect(restored.inventory.inventory).toEqual(saved.inventory);
-  for(const id of saved.world.collectedPickupIds) expect(restored.inventory.pickupIds).not.toContain(id);
+  for(const id of saved.areas.street.collectedPickupIds) expect(restored.inventory.pickupIds).not.toContain(id);
   expect(restored.survival.health).toBe(saved.survival.health);
   expect(Math.abs(restored.survival.hunger-saved.survival.hunger)).toBeLessThan(0.5);
   expect(Math.abs(restored.survival.thirst-saved.survival.thirst)).toBeLessThan(0.5);
-  expect(Math.hypot(restored.enemy.position.x-saved.enemy.position.x,restored.enemy.position.y-saved.enemy.position.y)).toBeLessThan(30);
+  expect(Math.hypot(restored.enemy.position.x-saved.areas.street.enemies.wanderer.position.x,restored.enemy.position.y-saved.areas.street.enemies.wanderer.position.y)).toBeLessThan(30);
   expect(restored.enemy.visible).toBe(false);
   expect(restored.clock.cycleElapsedMs-saved.dayNight.cycleElapsedMs).toBeLessThan(2000);
   expect(restored.light.on).toBe(saved.flashlight.on);
@@ -105,6 +109,7 @@ test('safehouse save, refresh, Continue restores complete checkpoint, game-over 
   expect(restored.play).toBeGreaterThanOrEqual(saved.playTimeSeconds);
   expect(restored.play-saved.playTimeSeconds).toBeLessThan(2);
   expect((await ui(page)).feedback).toContain('CHECKPOINT LOADED');
+  expect(await page.evaluate(()=>window.campaignSnapshot())).toEqual(saved.campaign);
   await page.keyboard.press('e');
   await expect.poll(()=>page.evaluate(()=>window.shelterSnapshot()?.protected)).toBe(false);
   await page.keyboard.down('s');
@@ -122,6 +127,7 @@ test('safehouse save, refresh, Continue restores complete checkpoint, game-over 
   await start(page);
   expect(await page.evaluate(()=>window.interactionSnapshot()!.inventory.stacks)).toEqual([]);
   expect(await page.evaluate(()=>window.radioSnapshot()!.narrative.discoveredTransmissionIds)).toEqual([]);
+  expect(await page.evaluate(()=>window.campaignSnapshot())).toEqual({area:'street',visited:['street'],facts:[],status:'active',ending:null});
   expect(await page.evaluate(()=>window.interactionSnapshot()!.pickupIds)).toContain('residence-food');
   expect(await slot(page)).toBe(raw);
   expect(await page.locator('canvas').count()).toBe(1);
@@ -162,7 +168,8 @@ test('night checkpoint restores exact initial actor and world state before simul
     flashlight:{charge:35,on:true},dayNight:{cycleElapsedMs:510000},shelter:{inside:true},
     radio:{frequencyTick:967,discoveredTransmissionIds:['silence-emergency-001']},
   };
-  await page.evaluate(({key,saved})=>localStorage.setItem(key,JSON.stringify(saved)),{key:SAVE_CONFIG.key,saved});
+  const legacyRaw=JSON.stringify(saved,null,2);
+  await page.evaluate(({key,raw})=>localStorage.setItem(key,raw),{key:SAVE_CONFIG.key,raw:legacyRaw});
   await mount(page);
   for(let i=0;i<3;i++){
     // Capture the world synchronously at its CREATE event using the fixture's
@@ -179,10 +186,54 @@ test('night checkpoint restores exact initial actor and world state before simul
     expect(initial.radio).toMatchObject({open:false,playing:false,powered:false,frequencyMHz:96.7});
     expect(initial.shelter).toMatchObject({protected:true,resting:false});
     expect(initial.player).toMatchObject({x:1110,y:185,vx:0,vy:0});
+    expect(await page.evaluate(()=>window.campaignSnapshot())).toMatchObject({facts:['water-collected','emergency-signal']});
+    expect(await slot(page)).toBe(legacyRaw);
+    expect(await page.evaluate(key=>localStorage.getItem(key),SAVE_CONFIG.legacyBackupKey)).toBeNull();
     expect(await page.locator('canvas').count()).toBe(1);
     await page.keyboard.press('Escape');
     await expect.poll(()=>active(page)).toEqual(['MenuScene']);
   }
+  await page.keyboard.press('c');
+  await expect.poll(()=>page.evaluate(()=>window.shelterSnapshot()?.protected)).toBe(true);
+  await page.keyboard.press('g');
+  await expect.poll(async()=>JSON.parse((await slot(page))!).version).toBe(2);
+  const migrated=JSON.parse((await slot(page))!) as CampaignSave;
+  expect(migrated.campaign.facts).toEqual(['water-collected','emergency-signal']);
+  expect(await page.evaluate(key=>localStorage.getItem(key),SAVE_CONFIG.legacyBackupKey)).toBe(legacyRaw);
   expect(await page.evaluate(()=>window.lifecycleSnapshot().created)).toBe(1);
+  await mount(page);
+  await page.keyboard.press('c');
+  await expect.poll(()=>page.evaluate(()=>window.shelterSnapshot()?.protected)).toBe(true);
+  expect(await page.evaluate(()=>window.campaignSnapshot())).toEqual(migrated.campaign);
+  expect(await page.locator('canvas').count()).toBe(1);
+  expect(failures).toEqual([]);
+});
+
+test('field journal and surveyed map are read-only, pause simulation, and release input on close',async({page})=>{
+  const failures=errors(page);
+  await mount(page);await start(page);
+  await page.keyboard.press('j');
+  const title=page.locator('[data-ui-text="campaign-record-title"]');
+  const body=page.locator('[data-ui-text="campaign-record-body"]');
+  await expect(title).toHaveText('FIELD JOURNAL');
+  await expect(body).toContainText('No emergency broadcast recorded.');
+  const before=await page.evaluate(()=>({player:window.playerSnapshot()!,time:window.timeSnapshot(),survival:window.survivalSnapshot()?.state,mission:window.campaignSnapshot()}));
+  await page.keyboard.down('d');
+  await page.keyboard.press('f'); await page.keyboard.press('e'); await page.keyboard.press('g');
+  await page.evaluate(()=>window.advanceGameFrames(1000/60,60));
+  const after=await page.evaluate(()=>({player:window.playerSnapshot()!,time:window.timeSnapshot(),survival:window.survivalSnapshot()?.state,mission:window.campaignSnapshot()}));
+  expect(after.player.x).toBe(before.player.x);expect(after.player.y).toBe(before.player.y);
+  expect(after.time).toEqual(before.time);expect(after.survival).toEqual(before.survival);expect(after.mission).toEqual(before.mission);
+  expect(await slot(page)).toBeNull();
+  await page.keyboard.up('d'); await page.keyboard.press('Tab');
+  await expect(title).toHaveText('SURVEYED AREA / ABANDONED STREET');
+  await page.keyboard.press('Escape');await expect(title).toBeHidden();
+  expect(await active(page)).toEqual(['WorldScene']);
+  await place(page,640,268);await page.keyboard.press('e');
+  await page.keyboard.press('j');await expect(body).toContainText('Food recovered');
+  await page.keyboard.press('Escape');await page.keyboard.press('Escape');
+  await expect.poll(()=>active(page)).toEqual(['MenuScene']);
+  expect(await page.locator('canvas').count()).toBe(1);
+  expect(await page.locator('[data-ui-layer="WorldScene"]').count()).toBe(0);
   expect(failures).toEqual([]);
 });

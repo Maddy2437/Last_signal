@@ -170,6 +170,11 @@ test('player moves in all eight directions with both keyboard bindings, normaliz
   ];
   await velocity(page, 0, 0);
   for (const { keys, x, y } of directions) {
+    // Each direction measures unobstructed speed, not a route through the
+    // street. Native polling runs a variable number of frames, so carrying
+    // the previous endpoint into the next case can drift into a collider.
+    // Collision behavior is independently exercised by dedicated tests.
+    await page.evaluate(() => window.placePlayerForEnemyTest({x:640,y:360}));
     const length = Math.hypot(x, y);
     await withKeys(page, keys, async () => {
       await velocity(page, x * walk / length, y * walk / length);
@@ -179,8 +184,8 @@ test('player moves in all eight directions with both keyboard bindings, normaliz
       const elapsed = (to.steps - from.steps) / 60;
       const dx = to.x - from.x;
       const dy = to.y - from.y;
-      expect(Math.abs(dx - x / length * walk * elapsed)).toBeLessThan(0.2);
-      expect(Math.abs(dy - y / length * walk * elapsed)).toBeLessThan(0.2);
+      expect(Math.abs(dx - x / length * walk * elapsed), JSON.stringify({keys,from:{x:from.x,y:from.y,steps:from.steps,vx:from.vx,vy:from.vy},to:{x:to.x,y:to.y,steps:to.steps,vx:to.vx,vy:to.vy},dx,dy,elapsed})).toBeLessThan(0.2);
+      expect(Math.abs(dy - y / length * walk * elapsed), JSON.stringify({keys,from:{x:from.x,y:from.y,steps:from.steps,vx:from.vx,vy:from.vy},to:{x:to.x,y:to.y,steps:to.steps,vx:to.vx,vy:to.vy},dx,dy,elapsed})).toBeLessThan(0.2);
       expect(Math.hypot(to.vx, to.vy)).toBeCloseTo(walk, 2);
     });
     await velocity(page, 0, 0);
