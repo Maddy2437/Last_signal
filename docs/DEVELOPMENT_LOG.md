@@ -499,3 +499,12 @@ Retained fractional FIT where integer scaling would waste substantial viewport a
 | Visual evidence | Nine production screenshots inspected; actual 39.125 s H.264 browser screencast (1280×800, video only), no edited replacement of the game frames |
 
 The production run under concurrent test load reached its first visible intro text in 894 ms and the menu about 38.5 seconds after navigation; not a general performance benchmark. Existing settings and Continue are preserved. Desktop Chromium verification does not certify all browsers, mobile or hardware. Artwork is a set of generated stills, not fully layered character animation; other effects and silhouette frames are procedural. Audio graph behavior was verified, but physical speaker listening and an audio track in the screen recording are unavailable. No further milestone started.
+
+
+## Campaign Phase 0 — Baseline audit and proposed campaign
+
+- Audited synchronized main at `7ef24529288f7df70dc125969ada60b3a8897de6`, existing world, systems, saves, tests, and live production deployment.
+- Added [CAMPAIGN_PLAN.md](CAMPAIGN_PLAN.md) with proposed five-chapter story, area layouts, progression, compatible save migration, balance, technical boundaries, effort estimates and acceptance gates. No runtime, assets, dependencies or save schema changed; implementation awaits approval.
+- Current TypeScript, ESLint, production build and Git diff checks passed. Live and fresh compiled local Chromium smoke checks rendered the application and exercised menu/world movement and return; local opening assets all returned HTTP 200 and one canvas remained.
+- Full current browser suite: 127/128 passed (4.0 min). The attack/death/restart regression at `tests/browser/attack-browser.spec.ts:60` timed out at line 94 waiting for the attack snapshot to clear after Escape. Unchanged targeted repeats: 1/3 passed, 2/3 failed (36.7 s). The failure predates this documentation-only change; cause remains unconfirmed. Restore a consistently green baseline first in Phase 1, after plan approval, before expanding area transitions.
+- Existing Phaser bundle-size warning remains. No campaign chapter, mission, migration, new creative asset or ending is implemented or claimed verified.

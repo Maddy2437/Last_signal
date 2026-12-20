@@ -129,3 +129,4 @@ For Vercel, use the Vite preset with `npm run build` and the `dist` output direc
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Development log](docs/DEVELOPMENT_LOG.md)
+- [Proposed campaign plan (story spoilers)](docs/CAMPAIGN_PLAN.md) — design and baseline audit only; full campaign implementation awaits approval.
