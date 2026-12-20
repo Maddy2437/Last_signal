@@ -70,9 +70,9 @@ export class MenuScene extends Phaser.Scene {
         line(239, '← / → volume   M mute   ESC back', 11);
       } else {
         line(139, 'Independent project by Madhav Soni', 13);
-        line(170, 'Original procedural pixel art and synthesis', 11);
+        line(170, 'Original procedural art, generated cinematic plates', 11);
         line(194, 'Built with Phaser 3, React and TypeScript', 11);
-        line(219, 'No external art or audio samples', 10);
+        line(219, 'Original procedural audio; no recorded samples', 10);
       }
       control(320, 271, 'BACK / ESC', closePanel, 150);
     };
@@ -141,10 +141,17 @@ export class MenuScene extends Phaser.Scene {
       confirming = false;
       refresh();
     };
-    const settings = createSceneButton(this, 229, 333, 'SETTINGS [O]', () => openPanel('settings'), 156, 25);
-    const credits = createSceneButton(this, 411, 333, 'CREDITS [I]', () => openPanel('credits'), 156, 25);
+    const replayIntro = () => {
+      if (transitioning || confirming || panel) return;
+      transitioning = true;
+      this.scene.start(SCENE_KEYS.intro);
+    };
+    const settings = createSceneButton(this, 137, 333, 'SETTINGS [O]', () => openPanel('settings'), 156, 25);
+    const replay = createSceneButton(this, 320, 333, 'REPLAY INTRO [P]', replayIntro, 176, 25);
+    const credits = createSceneButton(this, 503, 333, 'CREDITS [I]', () => openPanel('credits'), 156, 25);
     settings.background.setName('menu-settings'); credits.background.setName('menu-credits');
-    const options = [deleteButton, newButton, continueButton, settings, credits];
+    replay.background.setName('menu-replay-intro'); replay.text.setName('menu-replay-intro-label');
+    const options = [deleteButton, newButton, continueButton, settings, replay, credits];
     const focus = () => options.forEach((option, i) => option.background.setStrokeStyle(i === selection ? 2 : 1, i === selection ? 0xcbb47b : 0x70897f));
     const cycle = (direction: number) => {
       do { selection = (selection + direction + options.length) % options.length; }
@@ -172,6 +179,7 @@ export class MenuScene extends Phaser.Scene {
       else if (event.code === 'Escape') cancel();
       else if (event.code === 'KeyO') openPanel('settings');
       else if (event.code === 'KeyI') openPanel('credits');
+      else if (event.code === 'KeyP') replayIntro();
       else if (event.code === 'Tab' || event.code === 'ArrowRight' || event.code === 'ArrowDown') { event.preventDefault(); cycle(event.shiftKey ? -1 : 1); }
       else if (event.code === 'ArrowLeft' || event.code === 'ArrowUp') cycle(-1);
     };

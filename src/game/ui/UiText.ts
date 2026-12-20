@@ -61,6 +61,14 @@ class TextLayer {
 
   modal(depth?: number): void { this.minDepth = depth ?? -Infinity; }
 
+  opacity(text: GameObjects.Text, alpha: number): void {
+    for (const entry of this.entries) if (entry.text === text) {
+      const value = String(Math.round(Math.max(0, Math.min(1, alpha)) * 100) / 100);
+      if (entry.node.style.opacity !== value) entry.node.style.opacity = value;
+      return;
+    }
+  }
+
   private invalidate = (): void => { this.dirty = true; };
 
   private fit(): void {
@@ -157,3 +165,8 @@ export function uiText(scene: Scene, x: number, y: number, value: string,
 
 /** Match a full-screen modal's Phaser depth; underlying text must not bleed through. */
 export function setUiModal(scene: Scene, depth?: number): void { layers.get(scene)?.modal(depth); }
+
+/** Animate native screen-space type without making the Phaser raster visible. */
+export function setUiTextOpacity(scene: Scene, text: GameObjects.Text, alpha: number): void {
+  layers.get(scene)?.opacity(text, alpha);
+}

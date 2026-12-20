@@ -13,6 +13,7 @@ import type { FlashlightSnapshot } from '@/game/systems/FlashlightSystem';
 import type { AttackSnapshot } from '@/game/systems/EnemyAttackSystem';
 import type { Point } from '@/game/config/enemyConfig';
 import { SCENE_KEYS } from '@/game/config/sceneKeys';
+import { IntroScene } from '@/game/scenes/IntroScene';
 import { WorldScene } from '@/game/scenes/WorldScene';
 import { ITEM_IDS } from '@/game/config/itemConfig';
 import { SURVIVAL_STATS, type SurvivalState } from '@/game/config/survivalConfig';
@@ -507,6 +508,42 @@ window.lifecycleSnapshot = () => {
       .filter((game) => game.loop.running)
       .flatMap((game) => game.scene.getScenes(true).map((scene) => scene.sys.settings.key)),
   };
+};
+
+declare global {
+  interface Window {
+    introSnapshot(): ReturnType<IntroScene['getIntroSnapshot']> | null;
+    advanceIntroFrames(frameMs: number, frames: number): void;
+    introVisualSnapshot(): ReturnType<typeof introVisualSnapshot>;
+  }
+}
+function introVisualSnapshot() {
+  const scene = games.find(game => game.loop.running)?.scene.getScenes(true).find(s => s instanceof IntroScene);
+  const image = (name: string) => {
+    const obj = scene?.children.getByName(name);
+    if (obj instanceof Phaser.GameObjects.Image) return { x: obj.x, y: obj.y, width: obj.displayWidth, alpha: obj.alpha, visible: obj.visible, texture: obj.texture.key };
+    return null;
+  };
+  const rect = (name: string) => {
+    const obj = scene?.children.getByName(name);
+    if (obj instanceof Phaser.GameObjects.Rectangle) return { x: obj.x, y: obj.y, alpha: obj.alpha, visible: obj.visible };
+    return null;
+  };
+  return { backdrop: image('intro-backdrop'), blackout: image('intro-blackout'), wanderer: image('intro-wanderer'), rain: rect('intro-rain:0'), traffic: rect('intro-traffic:0') };
+}
+window.introVisualSnapshot = introVisualSnapshot;
+window.introSnapshot = () => {
+  const scene = games.find(game => game.loop.running)?.scene.getScenes(true).find(s => s instanceof IntroScene);
+  return scene instanceof IntroScene ? scene.getIntroSnapshot() : null;
+};
+window.advanceIntroFrames = (frameMs, frames) => {
+  const game = games.find(game => game.loop.running);
+  if (!game || !game.scene.getScenes(true).some(s => s instanceof IntroScene)) throw new Error('No active intro.');
+  game.loop.sleep();
+  try {
+    const now = performance.now();
+    for (let i = 1; i <= frames; i++) game.step(now + i * frameMs, frameMs);
+  } finally { game.loop.wake(); }
 };
 
 function Fixture() {

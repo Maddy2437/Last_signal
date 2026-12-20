@@ -476,3 +476,26 @@ Single original street vertical slice with one enemy and one text transmission, 
 | Build output | CSS 10.40 kB (2.91 gzip), initial JS 225.51 kB (70.77 gzip), lazy game JS 97.70 kB (34.81 gzip), Phaser 1,208.21 kB (332.18 gzip) |
 
 Retained fractional FIT where integer scaling would waste substantial viewport area. Diegetic world signage intentionally remains pixel-art, system-font metrics may vary across operating systems, and the desktop-first interface was tested in Chromium rather than across every browser or mobile platform. No new gameplay milestone started.
+
+## Cinematic Opening 02 — Original hybrid opening sequence
+
+### Implementation
+
+- Started at synchronized `main`, commit `14604b44e5c874d79a34bcbdd131af7e077302cb`. Preserved world, rules, save schema, original radio transmission and native-resolution UI.
+- Added IntroScene and six-shot elapsed-time storyboard (35.5 seconds, plus 380 ms exit fade): 2047, THE SILENCE, aftermath, survivor, last signal, title/objective. Four original generated pixel-art plates were cropped to 640×360 WebP and optimized (208,796 bytes total); no new npm dependencies. Actual Phaser motion, selective masked blackout, fog, rain, lights, radio interference, and a four-frame procedural silhouette; the plates themselves are stills.
+- Independent intro-seen preference, first-visit routing, checkpoint bypass, replay button/P, skip from every shot and while loading via pointer/keyboard. AudioMixer supplies scene-owned synthesized sound only after gesture, respects existing master volume/mute, disposes on shutdown. Optional assets have fallback art. No campaign, new location or gameplay mechanics were introduced.
+- Added [CINEMATIC_OPENING.md](CINEMATIC_OPENING.md), refreshed README and production screenshots.
+
+### Verified results
+
+| Check | Actual result |
+| --- | --- |
+| TypeScript / ESLint | Passed |
+| Full Playwright | 128/128 passed (2.9 min), all 114 existing + 14 intro tests |
+| Intro coverage | Full ordered timeline and narrative, skip all six shots and loading, replay, first-visit persistence, existing save bypass and Continue, audio opt-in/mute/volume/cleanup, geometry across six sizes × DPR 1/2 × six shots, actual backdrop/fog/blackout/rain/silhouette motion |
+| Vite production build | Vite 7.3.8, 97 modules, 5.77 s; existing Phaser vendor-size warning |
+| Build output | CSS 10.40 kB (2.91 gzip), initial JS 225.64 kB (70.84 gzip), lazy game JS 114.36 kB (40.06 gzip), Phaser 1,208.21 kB (332.18 gzip) |
+| Production browser | Actual Chromium 158, 1440×900, DPR 1; all six shots played in real time, all four images HTTP 200, one canvas, seen flag 1, zero console/page errors or failed resource requests |
+| Visual evidence | Nine production screenshots inspected; actual 39.125 s H.264 browser screencast (1280×800, video only), no edited replacement of the game frames |
+
+The production run under concurrent test load reached its first visible intro text in 894 ms and the menu about 38.5 seconds after navigation; not a general performance benchmark. Existing settings and Continue are preserved. Desktop Chromium verification does not certify all browsers, mobile or hardware. Artwork is a set of generated stills, not fully layered character animation; other effects and silhouette frames are procedural. Audio graph behavior was verified, but physical speaker listening and an audio track in the screen recording are unavailable. No further milestone started.

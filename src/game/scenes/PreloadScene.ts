@@ -1,5 +1,7 @@
 import { uiText } from '@/game/ui/UiText';
 import * as Phaser from 'phaser';
+import { hasSeenIntro } from '@/game/cinematic/IntroPreferences';
+import { SaveSystem } from '@/game/systems/SaveSystem';
 import { SCENE_KEYS } from '@/game/config/sceneKeys';
 
 export class PreloadScene extends Phaser.Scene {
@@ -25,7 +27,7 @@ export class PreloadScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, detach);
     this.events.once(Phaser.Scenes.Events.DESTROY, detach);
 
-    // No external assets exist yet. Queue real files here when available.
+    // The optional cinematic loads its own assets only when actually entered.
   }
 
   create(): void {
@@ -38,6 +40,6 @@ export class PreloadScene extends Phaser.Scene {
       return;
     }
 
-    this.scene.start(SCENE_KEYS.menu);
+    this.scene.start(hasSeenIntro() || new SaveSystem().hasSave() ? SCENE_KEYS.menu : SCENE_KEYS.intro);
   }
 }

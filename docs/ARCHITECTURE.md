@@ -4,7 +4,7 @@
 
 React owns the application shell, Phaser host lifetime and future application overlays. The interaction prompt, pack summary, survival HUD, clock/visibility HUD, flashlight HUD, shelter HUD, radio interface, save HUD and run-ended overlay are Phaser-native. Phaser owns game rendering, native scenes, the development world, physics, entities and simulation state. Do not implement simulation or collision logic in React.
 
-Day 13 adds a versioned single-slot local checkpoint to the existing Day 1–12 foundation, including survival, inventory, world, actors, time, flashlight, shelter and radio progress. The four focused scenes are Boot, Preload, Menu and World. There are no external game assets; systems are implemented incrementally.
+Day 13 adds a versioned single-slot local checkpoint to the existing Day 1–12 foundation, including survival, inventory, world, actors, time, flashlight, shelter and radio progress. The five focused scenes are Boot, Preload, Intro, Menu and World. The optional Intro scene uses four local original generated cinematic plates; the gameplay world remains procedural.
 
 ## Current layout
 
@@ -22,10 +22,12 @@ src/
     save/              Plain save schema, serialization and validation
     audio/             Optional shared Web Audio mixer, radio feedback and independent settings
     ui/                Phaser-native interaction, pack, survival, time, flashlight, shelter, radio and save HUDs
-    scenes/            Boot, Preload, Menu and World
+    cinematic/         Storyboard, intro preference, Phaser effects and synthesized sound
+    scenes/            Boot, Preload, Intro, Menu and World
     world/             Procedural street renderer, obstacle geometry, static collision setup and ambient lighting
   styles/              Tailwind CSS entry and UI tokens
   types/               Shared type definitions
+public/cinematic/      Four optimized original cinematic WebP plates
 docs/                  Technical documentation
 scripts/               Version-checked Phaser teardown patch
 tests/browser/         Browser regression suite and test-only fixture
@@ -49,18 +51,22 @@ Phaser 3.90.0's installed runtime omitted removal of its global visibility/focus
 ## Native scene flow
 
 ```text
-BootScene -> PreloadScene -> MenuScene
-                               |
-                     New Game / Continue
-                               v
-                       WorldScene
-                               |
-                          Return / Esc
-                               v
-                           MenuScene
+BootScene -> PreloadScene
+                 |             |
+           fresh visit     seen intro or valid save
+                 v             |
+             IntroScene -----> MenuScene
+                 ^             |   |
+                 +--- Replay --+   | New Game / Continue
+                                   v
+                               WorldScene
+                                   |
+                                Return / Esc
+                                   v
+                               MenuScene
 ```
 
-Scene keys are centralized and passed to native `scene.start`. Boot is intentionally lightweight. Preload queues no nonexistent assets; its loader error handler reports real failures and prevents the menu transition if a required asset fails. The menu and street blockout use Phaser-native graphics and text; pointer controls and keyboard handlers are removed by scene shutdown/engine teardown. Both transition handlers guard against repeated activation. WorldScene replaces the Day 2 integration-only screen. It is a playable abandoned street blockout, not the final map.
+Scene keys are centralized and passed to native `scene.start`. Boot is deliberately lightweight. Preload validates the existing checkpoint and independent intro-seen preference; it loads no cinematic assets. Intro loads only its four local optional plates, skips directly to Menu if requested during loading, and uses dark fallback art if an optional texture is missing. Completion or explicit skip records `last-signal.intro-seen.v1` without modifying saves, and a guard makes the menu transition single-shot. Replay always starts the intro from the beginning. Intro advances an elapsed-time storyboard, with scene-owned effects, native-resolution UI text and optional shared-mixer audio; teardown removes handlers and disposes the audio context on skip, completion or unmount. The gameplay world and save schema are unchanged. Detailed design, assets and controls: [CINEMATIC_OPENING.md](CINEMATIC_OPENING.md).
 
 ## Player, input and world
 

@@ -4,17 +4,21 @@
 
 LAST SIGNAL is an original desktop-first, single-player top-down 2D survival-horror game. In 2047, after the global communications collapse known as THE SILENCE, a survivor explores an abandoned street and discovers an unexpected emergency transmission.
 
-## Playable release — Day 14 + UI Polish 01
+## Playable release — Day 14 + UI Polish 01 + Cinematic Opening
 
-The final planned milestone delivers one playable survival/exploration vertical slice. UI Polish 01 separates native-resolution menu and HUD typography from the 640 × 360 pixel-art framebuffer. No backend, API key, purchased assets or account is required.
+The final planned milestone delivers one playable survival/exploration vertical slice. UI Polish 01 separates native-resolution menu and HUD typography from the 640 × 360 pixel-art framebuffer. The optional cinematic introduces THE SILENCE in six animated shots before the first new visit to the menu. No backend, API key, purchased assets or account is required.
 
-[Play LAST SIGNAL](https://lastsignal-sigma.vercel.app/) · [UI rendering audit](docs/UI_RENDERING.md)
+[Play LAST SIGNAL](https://lastsignal-sigma.vercel.app/) · [UI rendering audit](docs/UI_RENDERING.md) · [Cinematic opening](docs/CINEMATIC_OPENING.md)
+
+![Opening cinematic — the connected city of 2047](docs/screenshots/intro.webp)
 
 ![The final main menu](docs/screenshots/menu.png)
 
 ![Night exploration with the flashlight](docs/screenshots/night.png)
 
 ### Features
+
+- Skip-anytime 35.5-second opening cinematic with four original AI-generated pixel-art plates, Phaser-driven motion, native-resolution narrative text and optional synthesized sound. Replay from the menu.
 
 - A 1280 × 720 abandoned street with eight buildings, sidewalks, vehicles, rubble, streetlights, original procedural pixel art and static collisions; responsive 640 × 360 canvas.
 - Eight-direction walking and sprinting, animated player and Wanderer sprites, bounded camera follow.
@@ -31,6 +35,9 @@ The final planned milestone delivers one playable survival/exploration vertical 
 
 | Input | Action |
 | --- | --- |
+| Space / Enter / Escape (opening) | Skip the opening and go to the menu |
+| A / M (opening) | Enable optional audio / toggle mute |
+| Replay Intro / P (menu) | Replay the cinematic without altering the checkpoint |
 | New Game / Enter (default selection) | Enter the abandoned street with fresh state |
 | Arrows / Tab (menu), Enter | Select and activate an available menu option |
 | O / Settings (menu) | Master volume and mute; Left/Right adjust, M toggles mute, Esc closes |
@@ -58,6 +65,8 @@ The final planned milestone delivers one playable survival/exploration vertical 
 
 ## Saving and continuing
 
+The opening plays on a first visit without a valid checkpoint. Completion or an explicit skip stores a separate intro-seen preference; a valid checkpoint goes straight to the menu. Replay Intro or P always replays the opening, without editing the checkpoint. Audio requires a real key press or click because of browser autoplay policies.
+
 Enter the marked safehouse on the east side of the garage, close the radio with Escape if open, and press **G**. Wait for any active rest to finish. The confirmation means a complete validated checkpoint was written. **Continue** on the menu displays the saved timestamp and resumes that checkpoint after a refresh or browser restart. New Game and Restart are separate and never replace the checkpoint automatically. Game-over also offers Load Save when a valid checkpoint exists. Delete Save requires a second click; unsupported or corrupted data disables Continue and can be deleted explicitly.
 
 One version-1 checkpoint is stored in this browser profile, on this exact web origin, under `last-signal.save`. Private browsing, clearing site data, changing the deployment origin or browser storage restrictions can remove or prevent access. No cloud synchronization or offline-time depletion. The enemy resumes a safe patrol from its saved position and patrol index; active attack, rest and radio playback are not resumed. See [Architecture](docs/ARCHITECTURE.md) for the schema and recovery rules.
@@ -65,7 +74,7 @@ One version-1 checkpoint is stored in this browser profile, on this exact web or
 ## Known limitations
 
 - One small playable street and one narrative transmission, not a full-length campaign. The shelter is a fixed cutaway; no freely walkable rooms, combat, crafting or other locations.
-- Original procedural 24-pixel animations and synthesized audio rather than commissioned sprite sheets or spoken dialogue; desktop keyboard-first, not a complete mobile or screen-reader interface.
+- Original procedural 24-pixel gameplay animations, generated cinematic stills with procedural motion, and synthesized audio rather than commissioned sprite sheets or spoken dialogue; desktop keyboard-first, not a complete mobile or screen-reader interface.
 - Save and audio settings are origin/profile-local. Save is manual and single-slot; no cloud, migration, or cross-tab coordination. Repeatable rest remains a deliberate provisional tuning trade-off.
 - Phaser is deferred into its own chunk; the engine remains larger than 500 kB minified. No long-session or broad hardware performance certification.
 - Hosting is not included in the source release; deploy using the Vite preset below.

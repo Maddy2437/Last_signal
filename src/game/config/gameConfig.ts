@@ -2,6 +2,7 @@ import * as Phaser from 'phaser';
 import type { GameViewportConfig } from '@/types/game';
 import { BootScene } from '@/game/scenes/BootScene';
 import { PreloadScene } from '@/game/scenes/PreloadScene';
+import { IntroScene } from '@/game/scenes/IntroScene';
 import { MenuScene } from '@/game/scenes/MenuScene';
 import { WorldScene } from '@/game/scenes/WorldScene';
 
@@ -43,6 +44,6 @@ export function createGameConfig(parent: HTMLElement): Phaser.Types.Core.GameCon
         debug: false,
       },
     },
-    scene: [BootScene, PreloadScene, MenuScene, WorldScene],
+    scene: [BootScene, PreloadScene, IntroScene, MenuScene, WorldScene],
   };
 }
