@@ -1,14 +1,15 @@
+import { UI_COLOR, uiText, setUiModal } from '@/game/ui/UiText';
 import type { Scene, GameObjects } from 'phaser';
 import { SURVIVAL_STATS, type SurvivalStat } from '@/game/config/survivalConfig';
 import type { SurvivalReadout } from '@/game/systems/SurvivalSystem';
 import { createSceneButton } from '@/game/scenes/sceneButton';
 
 const STYLE = {
-  health: { label: 'HEALTH', color: 0xa76463 },
-  hunger: { label: 'HUNGER', color: 0xb49a65 },
-  thirst: { label: 'THIRST', color: 0x769fac },
+  health: { label: 'HEALTH', color: 0xc7807c },
+  hunger: { label: 'HUNGER', color: 0xd0ad72 },
+  thirst: { label: 'THIRST', color: 0x86b6c6 },
 } as const;
-const FONT = { fontFamily: 'monospace', fontSize: '9px', color: '#c0d2ba' };
+const FONT = { fontSize: '11px', color: UI_COLOR.primary };
 
 /** Fixed, compact HUD; reads state without owning any survival calculations. */
 export class SurvivalHud {
@@ -24,25 +25,25 @@ export class SurvivalHud {
   private ended = false;
 
   constructor(private readonly scene: Scene, state: SurvivalReadout) {
-    scene.add.rectangle(632, 44, 158, 57, 0x101713, 0.96)
-      .setOrigin(1, 0).setStrokeStyle(1, 0x526658).setScrollFactor(0).setDepth(11);
+    scene.add.rectangle(632, 44, 158, 66, UI_COLOR.panel, 0.88)
+      .setOrigin(1, 0).setStrokeStyle(1, UI_COLOR.border).setScrollFactor(0).setDepth(11);
     this.rows = SURVIVAL_STATS.map((stat, i) => {
-      const y = 55 + i * 17;
+      const y = 57 + i * 20;
       const { label, color } = STYLE[stat];
-      scene.add.text(480, y, label, { ...FONT, fontStyle: 'bold' })
+      uiText(scene, 481, y, label, { ...FONT, fontSize: '10px', fontStyle: 'bold' })
         .setOrigin(0, 0.5).setScrollFactor(0).setDepth(12);
-      scene.add.rectangle(523, y, 66, 7, 0x303b35)
+      scene.add.rectangle(526, y, 66, 7, UI_COLOR.track)
         .setOrigin(0, 0.5).setScrollFactor(0).setDepth(12);
-      const fill = scene.add.rectangle(523, y, 66, 7, color)
+      const fill = scene.add.rectangle(526, y, 66, 7, color)
         .setName('survival-bar:' + stat).setOrigin(0, 0.5).setScrollFactor(0).setDepth(13);
-      const value = scene.add.text(626, y, '', FONT).setName('survival-value:' + stat)
+      const value = uiText(scene, 626, y, '', FONT).setName('survival-value:' + stat)
         .setOrigin(1, 0.5).setScrollFactor(0).setDepth(12);
       return { stat, fill, value, lastShown: '' };
     });
-    this.warning = scene.add.text(632, 105, '', { ...FONT, color: '#e0b67e', fontStyle: 'bold',
+    this.warning = uiText(scene, 632, 114, '', { ...FONT, color: '#e0b67e', fontStyle: 'bold',
       backgroundColor: '#101713', padding: { x: 3, y: 2 } })
       .setName('survival-warning').setOrigin(1, 0).setScrollFactor(0).setDepth(12).setVisible(false);
-    this.damage = scene.add.text(632, 123, '', { ...FONT, color: '#e1a798', fontStyle: 'bold',
+    this.damage = uiText(scene, 632, 132, '', { ...FONT, color: '#e1a798', fontStyle: 'bold',
       backgroundColor: '#101713', padding: { x: 3, y: 2 } })
       .setName('damage-feedback').setOrigin(1, 0).setScrollFactor(0).setDepth(12).setVisible(false);
     this.update(state);
@@ -85,15 +86,16 @@ export class SurvivalHud {
     if (this.ended) return;
     this.ended = true;
     const { scene } = this;
+    setUiModal(scene, 30);
     scene.add.rectangle(0, 0, 640, 360, 0x080d12, 0.88)
       .setOrigin(0).setScrollFactor(0).setDepth(30).setInteractive();
     scene.add.rectangle(320, 180, 430, 218, 0x172127, 1)
       .setStrokeStyle(1, 0x687e6d).setScrollFactor(0).setDepth(31);
-    scene.add.text(320, 130, 'RUN ENDED', {
-      ...FONT, fontSize: '23px', fontStyle: 'bold', color: '#d0aaa0',
-    }).setName('game-over-title').setOrigin(0.5).setScrollFactor(0).setDepth(32);
-    scene.add.text(320, 164, canLoad ? 'Health reached zero. Restart or load a checkpoint.' : 'Health reached zero. No checkpoint available.', {
-      ...FONT, fontSize: '11px', color: '#b9c4b7',
+    uiText(scene, 320, 130, 'RUN ENDED', {
+      ...FONT, fontSize: '27px', fontStyle: 'bold', color: '#d0aaa0',
+    }, { display: true }).setName('game-over-title').setOrigin(0.5).setScrollFactor(0).setDepth(32);
+    uiText(scene, 320, 164, canLoad ? 'Health reached zero. Restart or load a checkpoint.' : 'Health reached zero. No checkpoint available.', {
+      ...FONT, fontSize: '13px', color: '#c8d1c5', align: 'center', wordWrap: { width: 380 },
     }).setOrigin(0.5).setScrollFactor(0).setDepth(32);
     const buttons = [
       createSceneButton(scene, 224, 218, 'RESTART / ENTER', restart),
@@ -103,7 +105,7 @@ export class SurvivalHud {
     loadButton.background.setName('game-over-load');
     if (!canLoad) {
       loadButton.background.disableInteractive().setFillStyle(0x202725);
-      loadButton.text.setColor('#728079');
+      loadButton.text.setColor('#a0a9a2');
     }
     buttons.push(loadButton);
     for (const button of buttons) {

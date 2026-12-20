@@ -1,3 +1,4 @@
+import { UI_COLOR, uiText } from '@/game/ui/UiText';
 import type { GameObjects, Scene } from 'phaser';
 import type { TimePhase } from '@/game/config/dayNightConfig';
 import { formatGameTime } from '@/game/systems/DayNightSystem';
@@ -20,13 +21,13 @@ export class TimeHud {
   private phase?: TimePhase;
 
   constructor(scene: Scene) {
-    scene.add.rectangle(8, 44, 145, 38, 0x101713, 0.96)
-      .setOrigin(0).setStrokeStyle(1, 0x526658).setScrollFactor(0).setDepth(11);
-    this.clock = scene.add.text(16, 49, '', {
-      fontFamily: 'monospace', fontSize: '13px', fontStyle: 'bold', color: '#c0d2ba',
-    }).setName('game-clock').setScrollFactor(0).setDepth(12);
-    this.status = scene.add.text(16, 66, '', {
-      fontFamily: 'monospace', fontSize: '9px', fontStyle: 'bold', color: '#c0d2ba',
+    scene.add.rectangle(8, 44, 145, 163, UI_COLOR.panel, 0.88)
+      .setOrigin(0).setStrokeStyle(1, UI_COLOR.divider).setScrollFactor(0).setDepth(11);
+    this.clock = uiText(scene, 16, 49, '', {
+      fontSize: '16px', fontStyle: 'bold', color: '#c0d2ba',
+    }, { display: true }).setName('game-clock').setScrollFactor(0).setDepth(12);
+    this.status = uiText(scene, 16, 69, '', {
+      fontSize: '10px', fontStyle: 'bold', color: '#c0d2ba',
     }).setName('game-time-phase').setScrollFactor(0).setDepth(12);
   }
 

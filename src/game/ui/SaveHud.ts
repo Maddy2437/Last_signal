@@ -1,3 +1,4 @@
+import { uiText } from '@/game/ui/UiText';
 import type { Scene, GameObjects } from 'phaser';
 
 export class SaveHud {
@@ -6,10 +7,10 @@ export class SaveHud {
   private until = 0;
 
   constructor(scene: Scene) {
-    const style = { fontFamily: 'monospace', fontSize: '9px', backgroundColor: '#101713', padding: { x: 4, y: 3 } };
-    this.prompt = scene.add.text(632, 141, 'SAVE AT SAFEHOUSE', { ...style, color: '#a1ada3' })
+    const style = { fontSize: '11px', backgroundColor: '#101713', padding: { x: 4, y: 3 } };
+    this.prompt = uiText(scene, 632, 151, 'SAVE AT SAFEHOUSE', { ...style, color: '#c0d2ba' }, { keys: true })
       .setName('save-prompt').setOrigin(1, 0).setScrollFactor(0).setDepth(12);
-    this.feedback = scene.add.text(632, 159, '', { ...style, color: '#c0d2ba', align: 'right', wordWrap: { width: 150 } })
+    this.feedback = uiText(scene, 632, 172, '', { ...style, color: '#c0d2ba', align: 'right', wordWrap: { width: 150 } })
       .setName('save-feedback').setOrigin(1, 0).setScrollFactor(0).setDepth(12).setVisible(false);
   }
 

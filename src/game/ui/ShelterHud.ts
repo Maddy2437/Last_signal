@@ -1,3 +1,4 @@
+import { UI_COLOR, uiText } from '@/game/ui/UiText';
 import type { Scene, GameObjects } from 'phaser';
 import type { ShelterSnapshot } from '@/game/systems/ShelterSystem';
 
@@ -9,17 +10,17 @@ export class ShelterHud {
   private readonly bar: GameObjects.Rectangle;
 
   constructor(scene: Scene) {
-    this.panel = scene.add.rectangle(8, 147, 145, 59, 0x101713, 0.96)
-      .setName('shelter-hud').setOrigin(0).setStrokeStyle(1, 0x526658).setScrollFactor(0).setDepth(11);
-    const text = (y: number, name: string) => scene.add.text(16, y, '', {
-      fontFamily: 'monospace', fontSize: '9px', fontStyle: 'bold', color: '#c0d2ba',
-    }).setName(name).setDepth(12).setScrollFactor(0);
-    this.status = text(153, 'shelter-status');
-    this.action = text(166, 'shelter-action');
+    this.panel = scene.add.rectangle(16, 143, 129, 1, UI_COLOR.divider, 0.8)
+      .setName('shelter-hud').setOrigin(0).setStrokeStyle(1, UI_COLOR.border).setScrollFactor(0).setDepth(11);
+    const text = (y: number, name: string) => uiText(scene, 16, y, '', {
+      fontSize: name === 'shelter-detail' ? '10px' : '10px', fontStyle: name === 'shelter-detail' ? '' : 'bold', color: '#c0d2ba',
+    }, { keys: name === 'shelter-action' }).setName(name).setDepth(12).setScrollFactor(0);
+    this.status = text(150, 'shelter-status');
+    this.action = text(164, 'shelter-action');
     scene.add.rectangle(16, 180, 129, 4, 0x354139).setOrigin(0).setScrollFactor(0).setDepth(12);
     this.bar = scene.add.rectangle(16, 180, 129, 4, 0x97c19d)
       .setName('rest-bar').setOrigin(0).setScrollFactor(0).setDepth(13);
-    this.detail = text(190, 'shelter-detail');
+    this.detail = text(188, 'shelter-detail');
   }
 
   update(state: ShelterSnapshot, radioOpen = false): void {
@@ -34,7 +35,7 @@ export class ShelterHud {
     if (this.detail.text !== detail) this.detail.setText(detail);
     if (this.bar.scaleX !== state.progress) this.bar.setScale(state.progress, 1);
     if (state.inside !== (this.panel.strokeColor === 0x97c19d)) {
-      this.panel.setStrokeStyle(1, state.inside ? 0x97c19d : 0x526658);
+      this.panel.setStrokeStyle(1, state.inside ? 0x97c19d : UI_COLOR.border);
     }
   }
 }

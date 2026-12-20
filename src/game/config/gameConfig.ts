@@ -30,6 +30,8 @@ export function createGameConfig(parent: HTMLElement): Phaser.Types.Core.GameCon
       autoCenter: Phaser.Scale.CENTER_BOTH,
       width: gameViewportConfig.width,
       height: gameViewportConfig.height,
+      // FIT keeps the largest undistorted 16:9 view; fractional sizes are
+      // intentional. Screen-space UI text is rendered separately at native DPR.
       autoRound: false,
     },
     physics: {

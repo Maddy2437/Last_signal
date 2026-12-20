@@ -1,10 +1,11 @@
+import { UI_COLOR, uiText } from '@/game/ui/UiText';
 import type { Scene, GameObjects } from 'phaser';
 import { ITEM_DEFINITIONS, ITEM_IDS } from '@/game/config/itemConfig';
 import type { Interactable, InteractionResult } from '@/game/objects/Interactable';
 import { ensureItemTexture } from '@/game/objects/ItemPickup';
 import type { InventorySnapshot } from '@/game/systems/InventorySystem';
 
-const FONT = { fontFamily: 'monospace', fontSize: '10px', color: '#c0d2ba' };
+const FONT = { fontSize: '11px', color: '#c0d2ba' };
 
 /** Camera-fixed native HUD. Only state changes update text; one reusable world marker. */
 export class InteractionHud {
@@ -24,35 +25,34 @@ export class InteractionHud {
     this.marker = scene.add.rectangle(0, 0, 22, 22, 0x000000, 0)
       .setStrokeStyle(1, 0xb6c8a6, 0.9).setDepth(4).setVisible(false);
 
-    this.promptPanel = scene.add.rectangle(320, 306, 300, 26, 0x111a16, 0.97)
+    this.promptPanel = scene.add.rectangle(320, 306, 340, 27, 0x111a16, 0.97)
       .setStrokeStyle(1, 0x687e6d).setScrollFactor(0).setDepth(11).setVisible(false);
-    this.promptText = scene.add.text(320, 306, '', { ...FONT, fontSize: '11px', fontStyle: 'bold' })
+    this.promptText = uiText(scene, 320, 306, '', { ...FONT, fontSize: '13px', fontStyle: 'bold' }, { keys: true })
       .setName('interaction-prompt').setOrigin(0.5).setScrollFactor(0).setDepth(12).setVisible(false);
 
     this.feedbackPanel = scene.add.rectangle(320, 276, 360, 20, 0x101713, 0.94)
       .setScrollFactor(0).setDepth(11).setVisible(false);
-    this.feedbackText = scene.add.text(320, 276, '', { ...FONT, fontStyle: 'bold' })
+    this.feedbackText = uiText(scene, 320, 276, '', { ...FONT, fontStyle: 'bold' })
       .setName('collection-feedback').setOrigin(0.5).setScrollFactor(0).setDepth(12).setVisible(false);
 
-    scene.add.rectangle(8, 331, 320, 23, 0x101713, 0.97)
-      .setOrigin(0).setStrokeStyle(1, 0x526658).setScrollFactor(0).setDepth(11);
-    this.summary = scene.add.text(16, 342, '', { ...FONT, fontStyle: 'bold' })
+    scene.add.rectangle(8, 331, 624, 23, UI_COLOR.panel, 0.9)
+      .setOrigin(0).setStrokeStyle(1, UI_COLOR.border).setScrollFactor(0).setDepth(11);
+    this.summary = uiText(scene, 16, 342, '', { ...FONT, fontStyle: 'bold' })
       .setName('inventory-summary').setOrigin(0, 0.5).setScrollFactor(0).setDepth(12);
     this.quantities = ITEM_IDS.map((id, index) => {
-      const x = 107 + index * 72;
+      const x = 118 + index * 108;
+      uiText(scene, x - 19, 342, '[' + ITEM_DEFINITIONS[id].useKey + ']', { ...FONT, fontSize: '10px' }, { keys: true })
+        .setOrigin(0.5).setScrollFactor(0).setDepth(12);
       scene.add.image(x, 342, ensureItemTexture(scene, id)).setScale(0.8).setScrollFactor(0).setDepth(12);
-      return scene.add.text(x + 11, 342, '', FONT)
+      return uiText(scene, x + 11, 342, '', FONT)
         .setName('inventory-count:' + id).setOrigin(0, 0.5).setScrollFactor(0).setDepth(12);
     });
     this.updateInventory(inventory);
-    this.useText = ITEM_IDS.map(id => {
-      const item = ITEM_DEFINITIONS[id];
-      return item.useKey + ' ' + item.shortName.toUpperCase();
-    }).join('   ') + '   USE';
-    this.controls = scene.add.text(340, 342, this.useText, FONT)
-      .setScrollFactor(0).setOrigin(0, 0.5).setDepth(12);
-    scene.add.rectangle(334, 331, 298, 23, 0x101713, 0.96)
-      .setOrigin(0).setStrokeStyle(1, 0x526658).setScrollFactor(0).setDepth(11);
+    this.useText = 'PRESS ITEM KEY TO USE';
+    this.controls = uiText(scene, 624, 342, this.useText, { ...FONT, color: UI_COLOR.secondary }, { keys: true })
+      .setScrollFactor(0).setOrigin(1, 0.5).setDepth(12);
+    scene.add.rectangle(425, 335, 1, 15, UI_COLOR.divider, 0.85)
+      .setOrigin(0).setScrollFactor(0).setDepth(11);
   }
 
   setRadioMode(open: boolean): void {

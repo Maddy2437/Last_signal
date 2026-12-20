@@ -1,3 +1,4 @@
+import { uiText, setUiModal } from '@/game/ui/UiText';
 import * as Phaser from 'phaser';
 import { PROJECT } from '@/constants/project';
 import { SCENE_KEYS } from '@/game/config/sceneKeys';
@@ -14,12 +15,12 @@ export class MenuScene extends Phaser.Scene {
     createMenuBackdrop(this);
     this.add.rectangle(320, 180, 616, 336).setStrokeStyle(1, 0x35454a, 0.75);
     this.add.rectangle(320, 90, 32, 2, 0xbfa06d);
-    this.add.text(320, 127, PROJECT.title, {
-      fontFamily: 'monospace', fontSize: '48px', fontStyle: 'bold', color: '#e5e8e3', letterSpacing: 3,
-    }).setOrigin(0.5);
-    this.add.text(320, 182, PROJECT.tagline, {
-      fontFamily: 'monospace', fontSize: '12px', color: '#bac4c3',
-      align: 'center', wordWrap: { width: 470 }, lineSpacing: 5,
+    uiText(this, 320, 127, PROJECT.title, {
+      fontSize: '46px', fontStyle: 'bold', color: '#e5e8e3', letterSpacing: 4,
+    }, { display: true }).setOrigin(0.5);
+    uiText(this, 320, 182, PROJECT.tagline, {
+      fontSize: '13px', color: '#c6d0ca',
+      align: 'center', wordWrap: { width: 490 }, lineSpacing: 3,
     }).setOrigin(0.5);
     const saves = new SaveSystem();
     let transitioning = false;
@@ -31,7 +32,7 @@ export class MenuScene extends Phaser.Scene {
     const preview = () => { mixer.ensure(); mixer.cue('menu'); };
     let selection = 1;
     let updatePanel = () => {};
-    const closePanel = () => { panel?.destroy(true); panel = undefined; panelMode = undefined; };
+    const closePanel = () => { panel?.destroy(true); panel = undefined; panelMode = undefined; setUiModal(this); };
     const adjust = (change: number | 'mute') => {
       preferences = change === 'mute' ? { ...preferences, muted: !preferences.muted } :
         { ...preferences, volume: Math.max(0, Math.min(1, Math.round((preferences.volume + change) * 100) / 100)) };
@@ -44,12 +45,13 @@ export class MenuScene extends Phaser.Scene {
       preview();
       panelMode = mode;
       panel = this.add.container(0, 0).setDepth(40);
+      setUiModal(this, 40);
       const bg = this.add.rectangle(320, 180, 640, 360, 0x070e11, 0.86).setInteractive();
       const window = this.add.rectangle(320, 180, 420, 232, 0x172329).setStrokeStyle(1, 0x71847b);
       panel.add([bg, window]);
       const line = (y: number, value: string, size = 12) => {
-        const text = this.add.text(320, y, value, { fontFamily: 'monospace', fontSize: size + 'px',
-          color: '#d0d9d5', align: 'center', wordWrap: { width: 380 } }).setOrigin(0.5);
+        const text = uiText(this, 320, y, value, { fontSize: size + 'px',
+          color: '#e2e8de', fontStyle: size >= 15 ? 'bold' : '', align: 'center', wordWrap: { width: 380 } }, { display: size >= 19, keys: size <= 11 }).setOrigin(0.5);
         panel?.add(text); return text;
       };
       const control = (x: number, y: number, label: string, action: () => void, w = 110) => {
@@ -65,7 +67,7 @@ export class MenuScene extends Phaser.Scene {
         updatePanel = () => { value.setText('MASTER VOLUME ' + Math.round(preferences.volume * 100) + '%');
           mute.text.setText(preferences.muted ? 'UNMUTE' : 'MUTE').setName('settings-mute'); };
         updatePanel();
-        line(239, '← / → volume   M mute   ESC back', 10);
+        line(239, '← / → volume   M mute   ESC back', 11);
       } else {
         line(139, 'Independent project by Madhav Soni', 13);
         line(170, 'Original procedural pixel art and synthesis', 11);
@@ -86,14 +88,14 @@ export class MenuScene extends Phaser.Scene {
       transitioning = true;
       this.scene.start(SCENE_KEYS.world, { save: result.value });
     };
-    const status = this.add.text(320, 281, '', {
-      fontFamily: 'monospace', fontSize: '10px', color: '#9fc59f',
+    const status = uiText(this, 320, 281, '', {
+      fontSize: '11px', color: '#b5c9b1',
       align: 'center', wordWrap: { width: 575 },
-    }).setOrigin(0.5).setName('menu-save-status');
-    const notice = this.add.text(320, 310, '', {
-      fontFamily: 'monospace', fontSize: '10px', color: '#dfbd90',
+    }, { keys: true }).setOrigin(0.5).setName('menu-save-status');
+    const notice = uiText(this, 320, 310, '', {
+      fontSize: '11px', color: '#dfbd90',
       align: 'center', wordWrap: { width: 575 },
-    }).setOrigin(0.5).setName('menu-save-notice');
+    }, { keys: true }).setOrigin(0.5).setName('menu-save-notice');
     const deleteButton = createSceneButton(this, 124, 242, 'DELETE SAVE', () => {
       if (transitioning || panel) return;
       if (!confirming) {
@@ -121,12 +123,12 @@ export class MenuScene extends Phaser.Scene {
           '  |  Arrows: select / Enter: choose / C: continue');
       } else {
         continueButton.background.disableInteractive().setFillStyle(0x202725);
-        continueButton.text.setColor('#728079');
+        continueButton.text.setColor('#a0a9a2');
         status.setColor(result.code === 'missing' ? '#9fc59f' : '#dfbd90').setText(result.message + '  |  Arrows: select / Enter: choose');
       }
       if (!result.ok && result.code === 'missing') {
         deleteButton.background.disableInteractive().setFillStyle(0x202725);
-        deleteButton.text.setColor('#728079');
+        deleteButton.text.setColor('#a0a9a2');
       } else {
         deleteButton.background.setInteractive({ useHandCursor: true }).setFillStyle(0x1b3026);
         deleteButton.text.setColor('#d8f0d8');

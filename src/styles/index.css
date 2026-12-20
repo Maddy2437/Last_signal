@@ -32,3 +32,30 @@ body {
   outline: 2px solid var(--color-signal);
   outline-offset: -2px;
 }
+
+/* Screen-space type is rasterized by the browser at native DPR, independently
+   of the low-resolution, nearest-neighbor pixel-art canvas underneath. */
+.game-canvas { position: relative; }
+.game-ui-text-layer {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  isolation: isolate;
+  z-index: 1;
+}
+.game-ui-text {
+  position: absolute;
+  width: max-content;
+  box-sizing: border-box;
+  font-variant-numeric: tabular-nums;
+  text-rendering: optimizeLegibility;
+}
+.game-ui-text[hidden] { display: none; }
+.game-ui-key {
+  color: #c5e1bd;
+  font-weight: 800;
+  text-decoration: underline;
+  text-decoration-color: #799481;
+  text-underline-offset: 0.15em;
+}

@@ -1,3 +1,4 @@
+import { UI_COLOR, uiText } from '@/game/ui/UiText';
 import type { GameObjects, Scene } from 'phaser';
 import type { FlashlightSystem } from '@/game/systems/FlashlightSystem';
 
@@ -8,17 +9,17 @@ export class FlashlightHud {
   private readonly bar: GameObjects.Rectangle;
 
   constructor(scene: Scene) {
-    scene.add.rectangle(8, 88, 145, 53, 0x101713, 0.96)
-      .setOrigin(0).setStrokeStyle(1, 0x526658).setScrollFactor(0).setDepth(11);
-    const text = (x: number, y: number, name: string) => scene.add.text(x, y, '', {
-      fontFamily: 'monospace', fontSize: '9px', fontStyle: 'bold', color: '#c0d2ba',
-    }).setName(name).setScrollFactor(0).setDepth(12);
-    this.status = text(16, 94, 'flashlight-status');
-    this.level = text(16, 106, 'battery-level');
-    scene.add.rectangle(16, 120, 129, 3, 0x354139).setOrigin(0).setScrollFactor(0).setDepth(12);
-    this.bar = scene.add.rectangle(16, 120, 129, 3, 0xc0d2ba)
+    scene.add.rectangle(16, 85, 129, 1, UI_COLOR.divider, 0.8)
+      .setOrigin(0).setScrollFactor(0).setDepth(12);
+    const text = (x: number, y: number, name: string) => uiText(scene, x, y, '', {
+      fontSize: '11px', fontStyle: 'bold', color: '#c0d2ba',
+    }, { keys: name === 'flashlight-status' }).setName(name).setScrollFactor(0).setDepth(12);
+    this.status = text(16, 90, 'flashlight-status');
+    this.level = text(16, 105, 'battery-level');
+    scene.add.rectangle(16, 120, 129, 4, 0x354139).setOrigin(0).setScrollFactor(0).setDepth(12);
+    this.bar = scene.add.rectangle(16, 120, 129, 4, 0xc0d2ba)
       .setName('battery-bar').setOrigin(0).setScrollFactor(0).setDepth(13);
-    this.warning = text(16, 128, 'battery-warning');
+    this.warning = text(16, 127, 'battery-warning');
   }
 
   update(flashlight: FlashlightSystem, radioOpen = false): void {

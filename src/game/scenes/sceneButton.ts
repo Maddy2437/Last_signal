@@ -1,3 +1,4 @@
+import { uiText } from '@/game/ui/UiText';
 import type { Scene, GameObjects } from 'phaser';
 
 /** Small Phaser-native button shared by the menu and development world. */
@@ -13,12 +14,11 @@ export function createSceneButton(
     .setStrokeStyle(1, 0x70897f)
     .setInteractive({ useHandCursor: true });
 
-  const text = scene.add.text(x, y, label, {
-    fontFamily: 'monospace',
-    fontSize: height < 30 ? '11px' : '13px',
+  const text = uiText(scene, x, y, label, {
+    fontSize: height < 30 ? '12px' : '14px',
     fontStyle: 'bold',
     color: '#d8f0d8',
-  }).setOrigin(0.5);
+  }, { keys: true }).setOrigin(0.5);
 
   background.on('pointerover', () => {
     background.setFillStyle(0x385344);

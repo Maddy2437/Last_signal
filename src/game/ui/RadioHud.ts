@@ -1,3 +1,4 @@
+import { uiText } from '@/game/ui/UiText';
 import type { Scene, GameObjects } from 'phaser';
 import { RADIO_CONFIG } from '@/game/config/radioConfig';
 import type { RadioSnapshot } from '@/game/systems/RadioSystem';
@@ -32,9 +33,9 @@ export class RadioHud {
       this.objects.push(object);
       return object;
     };
-    const text = (x: number, y: number, value: string, color: string, size = 10, wrap?: number) => {
-      const object = scene.add.text(x, y, value, { fontFamily: 'monospace', fontSize: size + 'px', color,
-        ...(wrap ? { wordWrap: { width: wrap, useAdvancedWrap: true } } : {}) })
+    const text = (x: number, y: number, value: string, color: string, size = 10, wrap?: number, display = false, keys = false) => {
+      const object = uiText(scene, x, y, value, { fontSize: size + 'px', color,
+        ...(wrap ? { wordWrap: { width: wrap, useAdvancedWrap: true } } : {}) }, { display, keys })
         .setScrollFactor(0).setDepth(32).setVisible(false);
       this.objects.push(object);
       return object;
@@ -43,30 +44,30 @@ export class RadioHud {
     rect(161, 47, 306, 271, 0x171d17, 0x4e5546);
     // Fasteners and top grille.
     for (const x of [164, 460]) for (const y of [50, 311]) rect(x, y, 3, 3, 0x8c8e73);
-    text(173, 52, 'EMERGENCY RECEIVER', MUTED, 10);
-    this.power = text(459, 52, '', AMBER, 9).setOrigin(1, 0).setName('radio-power');
+    text(173, 52, 'EMERGENCY RECEIVER', MUTED, 11);
+    this.power = text(459, 52, '', AMBER, 10).setOrigin(1, 0).setName('radio-power');
     rect(173, 68, 282, 54, 0x0d1712, 0x596952);
-    this.frequency = text(184, 72, '', AMBER, 24).setName('radio-frequency');
+    this.frequency = text(184, 72, '', AMBER, 25, undefined, true).setName('radio-frequency');
     text(184, 102, (RADIO_CONFIG.minimumTick / 10).toFixed(1) + '   |   FM   |   ' +
-      (RADIO_CONFIG.maximumTick / 10).toFixed(1), MUTED, 8);
-    this.signal = text(447, 76, '', '#c0d2ba', 10).setOrigin(1, 0).setName('radio-signal');
+      (RADIO_CONFIG.maximumTick / 10).toFixed(1), MUTED, 10);
+    this.signal = text(447, 76, '', '#e2e8de', 12).setOrigin(1, 0).setName('radio-signal');
     this.meter = Array.from({ length: 10 }, (_, i) => rect(365 + i * 8, 96, 6, 15, 0x303d32).setDepth(31));
     rect(173, 129, 282, 36, 0x0c1410, 0x46564a);
     this.waveform = scene.add.graphics().setScrollFactor(0).setDepth(31).setVisible(false).setName('radio-waveform');
     this.objects.push(this.waveform);
-    this.status = text(181, 151, '', AMBER, 9).setName('radio-status');
+    this.status = text(181, 150, '', AMBER, 11, undefined, false, true).setName('radio-status');
     rect(173, 172, 282, 107, 0x111912, 0x46564a);
-    this.title = text(181, 179, '', AMBER, 10, 266).setName('radio-title');
-    this.message = text(181, 199, '', '#d1d4bd', 11, 264).setName('radio-message').setLineSpacing(3);
-    this.progress = text(447, 263, '', MUTED, 9).setOrigin(1, 0).setName('radio-progress');
-    this.controls = text(173, 285, '', '#c2c5a9', 9, 282).setName('radio-controls').setLineSpacing(4);
-    this.clue = scene.add.text(16, 214, '', { fontFamily: 'monospace', fontSize: '9px', color: AMBER,
+    this.title = text(181, 179, '', AMBER, 12, 266).setName('radio-title');
+    this.message = text(181, 201, '', '#e2e8de', 13, 264).setName('radio-message').setLineSpacing(1);
+    this.progress = text(447, 263, '', '#c6d0bb', 10).setOrigin(1, 0).setName('radio-progress');
+    this.controls = text(173, 284, '', '#d3d9c7', 11, 282, false, true).setName('radio-controls').setLineSpacing(2);
+    this.clue = uiText(scene, 16, 214, '', { fontSize: '10px', color: AMBER,
       backgroundColor: '#101713', padding: { x: 4, y: 3 }, wordWrap: { width: 130 } })
       .setName('radio-clue').setScrollFactor(0).setDepth(12).setVisible(false);
-    this.prompt = scene.add.text(16, 244, '[Q] OPERATE RADIO', {
-      fontFamily: 'monospace', fontSize: '9px', fontStyle: 'bold', color: AMBER,
+    this.prompt = uiText(scene, 16, 244, '[Q] OPERATE RADIO', {
+      fontSize: '10px', fontStyle: 'bold', color: AMBER,
       backgroundColor: '#101713', padding: { x: 4, y: 3 },
-    }).setName('radio-prompt').setScrollFactor(0).setDepth(12).setVisible(false);
+    }, { keys: true }).setName('radio-prompt').setScrollFactor(0).setDepth(12).setVisible(false);
   }
 
   update(state: RadioSnapshot, reachable: boolean, audioUnavailable: boolean): void {

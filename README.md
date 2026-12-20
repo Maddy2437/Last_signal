@@ -4,9 +4,11 @@
 
 LAST SIGNAL is an original desktop-first, single-player top-down 2D survival-horror game. In 2047, after the global communications collapse known as THE SILENCE, a survivor explores an abandoned street and discovers an unexpected emergency transmission.
 
-## Playable release — Day 14
+## Playable release — Day 14 + UI Polish 01
 
-The final planned milestone delivers one playable survival/exploration vertical slice. No backend, API key, purchased assets or account is required.
+The final planned milestone delivers one playable survival/exploration vertical slice. UI Polish 01 separates native-resolution menu and HUD typography from the 640 × 360 pixel-art framebuffer. No backend, API key, purchased assets or account is required.
+
+[Play LAST SIGNAL](https://lastsignal-sigma.vercel.app/) · [UI rendering audit](docs/UI_RENDERING.md)
 
 ![The final main menu](docs/screenshots/menu.png)
 

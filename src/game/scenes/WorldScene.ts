@@ -1,3 +1,4 @@
+import { uiText } from '@/game/ui/UiText';
 import { AudioMixer } from '@/game/audio/AudioMixer';
 import { readAudioPreferences, writeAudioPreferences } from '@/game/audio/AudioPreferences';
 import { StreetLights } from '@/game/world/StreetLights';
@@ -522,14 +523,14 @@ export class WorldScene extends Phaser.Scene {
     this.events.on(Phaser.Scenes.Events.PRE_UPDATE, updatePlayer);
 
     // A small camera-fixed control strip for the street blockout.
-    this.add.rectangle(0, 0, 640, 38, 0x101513, 0.95)
+    this.add.rectangle(0, 0, 640, 38, 0x101915, 0.94)
       .setOrigin(0).setScrollFactor(0).setDepth(10);
-    this.add.text(12, 7, 'ABANDONED STREET', {
-      color: '#c0d2ba', fontFamily: 'monospace', fontSize: '10px', fontStyle: 'bold',
-    }).setScrollFactor(0).setDepth(11);
-    const soundLabel = this.add.text(315, 7, preferences.muted ? 'M: SOUND OFF' : 'M: SOUND ON', {
-      color: '#b4bcae', fontFamily: 'monospace', fontSize: '9px',
-    }).setScrollFactor(0).setDepth(11).setName('sound-status');
+    uiText(this, 12, 7, 'ABANDONED STREET', {
+      color: '#c0d2ba', fontSize: '11px', fontStyle: 'bold',
+    }, { display: true }).setScrollFactor(0).setDepth(11);
+    const soundLabel = uiText(this, 400, 7, preferences.muted ? 'M: SOUND OFF' : 'M: SOUND ON', {
+      color: '#b4bcae', fontSize: '11px',
+    }, { keys: true }).setOrigin(1, 0).setScrollFactor(0).setDepth(11).setName('sound-status');
     const muteKey = keyboard.addKey('M', false);
     const toggleMute = (_key: Phaser.Input.Keyboard.Key, event: KeyboardEvent) => {
       if (!acceptPress(event) || !survival.alive || leaving) return;
@@ -540,10 +541,10 @@ export class WorldScene extends Phaser.Scene {
     };
     muteKey.on('down', toggleMute);
     const regularControls = 'WASD / ARROWS  MOVE   SHIFT  SPRINT   E  INTERACT   F  LIGHT';
-    const headerControls = this.add.text(12, 20, regularControls, {
-      color: '#9bada1', fontFamily: 'monospace', fontSize: '10px',
-    }).setScrollFactor(0).setDepth(11);
-    const button = createSceneButton(this, 548, 19, 'MENU / ESC', back);
+    const headerControls = uiText(this, 12, 20, regularControls, {
+      color: '#bcc8ba', fontSize: '11px',
+    }, { keys: true }).setScrollFactor(0).setDepth(11);
+    const button = createSceneButton(this, 566, 19, 'MENU / ESC', back, 132, 28);
     button.background.setScrollFactor(0).setDepth(11);
     button.text.setScrollFactor(0).setDepth(12);
 

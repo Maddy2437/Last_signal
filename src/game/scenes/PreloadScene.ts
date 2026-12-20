@@ -1,3 +1,4 @@
+import { uiText } from '@/game/ui/UiText';
 import * as Phaser from 'phaser';
 import { SCENE_KEYS } from '@/game/config/sceneKeys';
 
@@ -29,8 +30,7 @@ export class PreloadScene extends Phaser.Scene {
 
   create(): void {
     if (this.failedAssets.length > 0) {
-      this.add.text(320, 180, 'Required assets failed to load.\nReload to retry.', {
-        fontFamily: 'monospace',
+      uiText(this, 320, 180, 'Required assets failed to load.\nReload to retry.', {
         fontSize: '16px',
         color: '#e5e8e3',
         align: 'center',

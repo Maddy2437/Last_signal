@@ -454,3 +454,25 @@ Origin/profile-local only, one explicit slot, no cloud sync/export/migrations ye
 ### Final limitations
 
 Single original street vertical slice with one enemy and one text transmission, procedural frames/audio, fixed safehouse cutaway and desktop-first interface. No campaign expansion, imported art, speech, mobile controls, cloud saves, long-run heap profiling or physical speaker listening. Fixed HUD may cover world labels near camera edges. Resting is intentionally generous and requires longer playtesting for a future expanded campaign. The engine is lazy-loaded but the large vendor chunk remains; assets are generated and cached on initial scene entry. Audio begins with an actual world key gesture; settings/credits use a separate optional menu context. Gameplay/audio preferences are browser-local. No further development milestone started.
+
+## UI Polish 01 — Native-resolution typography and HUD readability
+
+### Audit and implementation
+
+- Started from clean synchronized main at `a8453af13b8a1b38ff9cc13d0494ef48d5087f73`. The 640 × 360 Phaser framebuffer rasterized tiny UI glyphs before nearest-neighbor enlargement; fractional FIT and high-DPR displays exposed the undersampling. Recorded the complete audit and design decision in [UI_RENDERING.md](UI_RENDERING.md).
+- Added a scene-owned, pointer-transparent DOM typography layer with native device-resolution glyphs, device-pixel anchor snapping, actual canvas rect alignment, cached presentation and explicit shutdown/destroy cleanup. Kept the original 640 × 360 pixel-art canvas, centered FIT, camera, physics and input. Two local system font stacks; no downloads, assets or packages required.
+- Reorganized clock/flashlight/shelter and survival panels; labeled inventory keys and counts, distinct key accents, more readable interaction/save/health feedback. Increased radio dial and message hierarchy; improved main menu, settings, credits and run-ended modal typography and focus contrast. Original narrative, mechanics, tuning, controls, save schema and dependencies unchanged. Refreshed the three existing README screenshots from the final production preview.
+- Used the same pre-change and final compiled production versions for nine matched browser capture states: menu, day, night, low health, inventory, safehouse, radio, game-over and settings. Controlled valid v1 checkpoint fixtures provided repeatable visual states, not production changes.
+
+### Verified results
+
+| Check | Actual result |
+| --- | --- |
+| TypeScript / ESLint | Passed (ESLint max warnings 0) |
+| Full Playwright suite | **114/114 passed (2.5 minutes)**, including all 111 previous tests and 3 new tests |
+| New typography tests | 6 desktop viewports × DPR 1/2, canvas/overlay geometry, normal HUD bounds, live labels, key highlighting, modal occlusion, interaction and unmount/remount cleanup; all passed |
+| Production build | Vite 7.3.8, 92 modules, 5.84 s; existing Phaser vendor-size warning remains |
+| Production Chromium visual runs | All 18 before/after captures; final capture runs observed zero console/page errors or failed resource requests; canvas count 1; no external fonts |
+| Build output | CSS 10.40 kB (2.91 gzip), initial JS 225.51 kB (70.77 gzip), lazy game JS 97.70 kB (34.81 gzip), Phaser 1,208.21 kB (332.18 gzip) |
+
+Retained fractional FIT where integer scaling would waste substantial viewport area. Diegetic world signage intentionally remains pixel-art, system-font metrics may vary across operating systems, and the desktop-first interface was tested in Chromium rather than across every browser or mobile platform. No new gameplay milestone started.
